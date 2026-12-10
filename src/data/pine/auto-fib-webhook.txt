@@ -1,0 +1,319 @@
+
+ //@version=6
+indicator("Auto Fib Execution Signals [Webhook]", overlay=true)
+
+//====================================================
+// 1. BASIC SETTINGS
+//====================================================
+
+devTooltip = "Deviation determines how much price must move away from the previous pivot."
+depthTooltip = "Minimum candles considered when calculating the indicator."
+
+threshold_multiplier = input.float(3, "Deviation", minval=0, tooltip=devTooltip)
+depth = input.int(10, "Depth", minval=2, tooltip=depthTooltip)
+reverse = input.bool(false, "Reverse")
+
+//====================================================
+// 2. SIGNAL SETTINGS
+//====================================================
+
+signalLookback = input.int(3, "Lookback Period", minval=1, maxval=10, group="Signal Settings")
+
+useVolume = input.bool(true, "Use Volume Confirmation", group="Signal Settings")
+
+minVolumeMultiplier = input.float(1.5, "Minimum Volume Multiplier", minval=1.0, group="Signal Settings")
+
+//====================================================
+// 3. EXECUTION SETTINGS
+//====================================================
+
+enableWebhook = input.bool(true, "Enable Webhook Alerts", group="Execution Settings")
+
+atrLength = input.int(14, "ATR Length", minval=1, group="Execution Settings")
+
+stopAtrMultiplier = input.float(1.5, "Stop Loss ATR Multiplier", minval=0.1, step=0.1, group="Execution Settings")
+
+riskReward = input.float(2.0, "Risk/Reward Ratio", minval=0.1, step=0.1, group="Execution Settings")
+
+//====================================================
+// 4. FIBONACCI LEVEL SETTINGS
+//====================================================
+
+show_0 = input.bool(true, "Enable 0.0", group="Fibonacci Levels")
+value_0 = input.float(0.0, "Level 0", group="Fibonacci Levels")
+color_0 = input.color(#787b86, "Color 0", group="Fibonacci Levels")
+
+show_0_236 = input.bool(true, "Enable 0.236", group="Fibonacci Levels")
+value_0_236 = input.float(0.236, "Level 0.236", group="Fibonacci Levels")
+color_0_236 = input.color(#f44336, "Color 0.236", group="Fibonacci Levels")
+
+show_0_382 = input.bool(true, "Enable 0.382", group="Fibonacci Levels")
+value_0_382 = input.float(0.382, "Level 0.382", group="Fibonacci Levels")
+color_0_382 = input.color(#81c784, "Color 0.382", group="Fibonacci Levels")
+
+show_0_5 = input.bool(true, "Enable 0.5", group="Fibonacci Levels")
+value_0_5 = input.float(0.5, "Level 0.5", group="Fibonacci Levels")
+color_0_5 = input.color(#4caf50, "Color 0.5", group="Fibonacci Levels")
+
+show_0_618 = input.bool(true, "Enable 0.618", group="Fibonacci Levels")
+value_0_618 = input.float(0.618, "Level 0.618", group="Fibonacci Levels")
+color_0_618 = input.color(#009688, "Color 0.618", group="Fibonacci Levels")
+
+show_0_786 = input.bool(true, "Enable 0.786", group="Fibonacci Levels")
+value_0_786 = input.float(0.786, "Level 0.786", group="Fibonacci Levels")
+color_0_786 = input.color(#64b5f6, "Color 0.786", group="Fibonacci Levels")
+
+show_1 = input.bool(true, "Enable 1.0", group="Fibonacci Levels")
+value_1 = input.float(1.0, "Level 1.0", group="Fibonacci Levels")
+color_1 = input.color(#787b86, "Color 1.0", group="Fibonacci Levels")
+
+show_1_618 = input.bool(true, "Enable 1.618", group="Fibonacci Levels")
+value_1_618 = input.float(1.618, "Level 1.618", group="Fibonacci Levels")
+color_1_618 = input.color(#2962ff, "Color 1.618", group="Fibonacci Levels")
+
+show_2_618 = input.bool(true, "Enable 2.618", group="Fibonacci Levels")
+value_2_618 = input.float(2.618, "Level 2.618", group="Fibonacci Levels")
+color_2_618 = input.color(#f44336, "Color 2.618", group="Fibonacci Levels")
+
+//====================================================
+// 5. ZIGZAG IMPORT
+//====================================================
+
+import TradingView/ZigZag/7 as zigzag
+
+//====================================================
+// 6. ZIGZAG CALCULATIONS
+//====================================================
+
+update() =>
+
+    var settings = zigzag.Settings.new(
+         threshold_multiplier,
+         depth,
+         color(na),
+         false,
+         false,
+         false,
+         false,
+         "Absolute",
+         true
+         )
+
+    var zigzag.ZigZag zigZag = zigzag.newInstance(settings)
+
+    var zigzag.Pivot lastP = na
+    var float startPrice = na
+    var float height = na
+
+    if barstate.islast and zigZag.pivots.size() < 2
+        runtime.error("Insufficient data for Auto Fib calculations. Try a lower timeframe or reduce Depth.")
+
+    settings.devThreshold := ta.atr(10) / close * 100 * threshold_multiplier
+
+    if zigZag.update()
+
+        lastP := zigZag.lastPivot()
+
+        if not na(lastP)
+
+            startPrice := reverse ? lastP.start.price : lastP.end.price
+
+            endPrice = reverse ? lastP.end.price : lastP.start.price
+
+            height := (startPrice > endPrice ? -1 : 1) * math.abs(startPrice - endPrice)
+
+    [lastP, startPrice, height]
+
+// Execute ZigZag
+[lastP, startPrice, height] = update()
+
+//====================================================
+// 7. BACKGROUND FIBONACCI CALCULATIONS
+//====================================================
+
+fib0618 = startPrice + height * 0.618
+fib0786 = startPrice + height * 0.786
+
+fib1618 = startPrice + height * 1.618
+fib2618 = startPrice + height * 2.618
+
+//====================================================
+// 8. VOLUME CONFIRMATION
+//====================================================
+
+smaVol20 = ta.sma(volume, 20)
+
+isStrong = volume > smaVol20 * minVolumeMultiplier
+
+//====================================================
+// 9. ATR CALCULATION
+//====================================================
+
+atrValue = ta.atr(atrLength)
+
+//====================================================
+// 10. ORIGINAL BUY LOGIC
+//====================================================
+
+crossUp0618 = ta.crossover(close, fib0618)
+crossUp0786 = ta.crossover(close, fib0786)
+
+bullishCandle = close > open
+
+buySignal = show_0_618 and show_0_786 and
+     (crossUp0618 or crossUp0786) and
+     bullishCandle and
+     (not useVolume or isStrong)
+
+//====================================================
+// 11. ORIGINAL SELL LOGIC
+//====================================================
+
+crossDown1618 = ta.crossunder(close, fib1618)
+crossDown2618 = ta.crossunder(close, fib2618)
+
+bearishCandle = close < open
+
+sellSignal = show_1_618 and show_2_618 and
+     (crossDown1618 or crossDown2618) and
+     bearishCandle and
+     (not useVolume or isStrong)
+
+//====================================================
+// 12. CONFIRMED EXECUTION SIGNALS
+//====================================================
+
+// Signals are confirmed at candle close.
+
+buyConfirmed = buySignal and barstate.isconfirmed and not na(atrValue)
+
+sellConfirmed = sellSignal and barstate.isconfirmed and not na(atrValue)
+
+//====================================================
+// 13. EXECUTION PRICE CALCULATIONS
+//====================================================
+
+// BUY execution levels
+
+buyEntry = close
+
+buySL = close - atrValue * stopAtrMultiplier
+
+buyTP = close + (buyEntry - buySL) * riskReward
+
+// SELL execution levels
+
+sellEntry = close
+
+sellSL = close + atrValue * stopAtrMultiplier
+
+sellTP = close - (sellSL - sellEntry) * riskReward
+
+//====================================================
+// 14. JSON WEBHOOK MESSAGE BUILDER
+//====================================================
+
+buildPayload(string action, float entry, float sl, float tp) =>
+
+    string signalID = syminfo.tickerid + "_" +
+         timeframe.period + "_" +
+         str.tostring(time) + "_" + action
+
+    string payload = '{"event":"TRADE_SIGNAL",' +
+         '"action":"' + action + '",' +
+         '"symbol":"' + syminfo.ticker + '",' +
+         '"exchange":"' + syminfo.prefix + '",' +
+         '"ticker_id":"' + syminfo.tickerid + '",' +
+         '"timeframe":"' + timeframe.period + '",' +
+         '"entry":' + str.tostring(entry, format.mintick) + ',' +
+         '"stop_loss":' + str.tostring(sl, format.mintick) + ',' +
+         '"take_profit":' + str.tostring(tp, format.mintick) + ',' +
+         '"risk_reward":' + str.tostring(riskReward) + ',' +
+         '"atr":' + str.tostring(atrValue, format.mintick) + ',' +
+         '"timestamp":' + str.tostring(time) + ',' +
+         '"signal_id":"' + signalID + '"' +
+         '}'
+
+    payload
+
+//====================================================
+// 15. WEBHOOK EXECUTION ALERTS
+//====================================================
+
+// BUY WEBHOOK
+
+if enableWebhook and buyConfirmed
+
+    buyMessage = buildPayload(
+         "BUY",
+         buyEntry,
+         buySL,
+         buyTP
+         )
+
+    alert(
+         buyMessage,
+         alert.freq_once_per_bar_close
+         )
+
+// SELL WEBHOOK
+
+if enableWebhook and sellConfirmed
+
+    sellMessage = buildPayload(
+         "SELL",
+         sellEntry,
+         sellSL,
+         sellTP
+         )
+
+    alert(
+         sellMessage,
+         alert.freq_once_per_bar_close
+         )
+
+//====================================================
+// 16. CLEAN CHART - BUY / SELL ONLY
+//====================================================
+
+plotshape(
+     buyConfirmed,
+     title="BUY",
+     style=shape.labelup,
+     location=location.belowbar,
+     color=color.green,
+     text="BUY",
+     textcolor=color.white,
+     size=size.small
+     )
+
+plotshape(
+     sellConfirmed,
+     title="SELL",
+     style=shape.labeldown,
+     location=location.abovebar,
+     color=color.red,
+     text="SELL",
+     textcolor=color.white,
+     size=size.small
+     )
+
+//====================================================
+// 17. TRADINGVIEW ALERT CONDITIONS
+//====================================================
+
+alertcondition(
+     buyConfirmed,
+     title="BUY Execution Signal",
+     message="BUY signal confirmed. Use Any alert() function call for the complete JSON webhook."
+     )
+
+alertcondition(
+     sellConfirmed,
+     title="SELL Execution Signal",
+     message="SELL signal confirmed. Use Any alert() function call for the complete JSON webhook."
+     )
+
+//====================================================
+// END OF AUTO FIB EXECUTION SYSTEM
+//====================================================

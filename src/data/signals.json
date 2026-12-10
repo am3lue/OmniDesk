@@ -1,0 +1,373 @@
+{
+  "generatedAt": "2026-12-10T07:30:00Z",
+  "source": "OmniDesk demo board (schema ported from trading/)",
+  "items": [
+    {
+      "id": "sig-001",
+      "source": "telegram",
+      "chat": "Atlas Crypto VIP",
+      "sender": "Mara",
+      "category": "trading_signal",
+      "text": "BTCUSDT LONG\nEntry: 92,450 \u2013 92,800\nTP1: 93,600\nTP2: 94,800\nTP3: 96,200\nSL: 91,400\nLeverage 5x \u00b7 risk 0.5%",
+      "meta": {
+        "pair": "BTCUSDT",
+        "direction": "long",
+        "entry": "92450-92800",
+        "tp": [
+          "93600",
+          "94800",
+          "96200"
+        ],
+        "sl": "91400",
+        "status": "open",
+        "hit": null,
+        "confidence": 0.92
+      },
+      "createdAt": "2026-12-10T07:12:00Z",
+      "media": "chart"
+    },
+    {
+      "id": "sig-002",
+      "source": "whatsapp",
+      "chat": "SMC Room \u2014 WhatsApp",
+      "sender": "K.",
+      "category": "trading_signal",
+      "text": "ETH 4H: price tapped the 0.705 golden pocket + M15 FVG. Long 3,118\u20133,126. SL 3,052 (below swing origin). TP1 3,210 / TP2 3,284.",
+      "meta": {
+        "pair": "ETHUSDT",
+        "direction": "long",
+        "entry": "3118-3126",
+        "tp": [
+          "3210",
+          "3284"
+        ],
+        "sl": "3052",
+        "status": "open",
+        "hit": null,
+        "confidence": 0.88
+      },
+      "createdAt": "2026-12-10T06:48:00Z",
+      "media": "chart"
+    },
+    {
+      "id": "sig-003",
+      "source": "telegram",
+      "chat": "FX Desk",
+      "sender": "Ola",
+      "category": "trading_signal",
+      "text": "XAUUSD SELL 4218\nSL 4232\nTP 4204 / 4188 / 4170\nReason: EQH sweep at Asian high + 1H CHoCH.",
+      "meta": {
+        "pair": "XAUUSD",
+        "direction": "short",
+        "entry": "4218",
+        "tp": [
+          "4204",
+          "4188",
+          "4170"
+        ],
+        "sl": "4232",
+        "status": "open",
+        "hit": null,
+        "confidence": 0.84
+      },
+      "createdAt": "2026-12-10T06:25:00Z",
+      "media": null
+    },
+    {
+      "id": "sig-004",
+      "source": "whatsapp",
+      "chat": "Index Futures Hub",
+      "sender": "Ravi",
+      "category": "trading_signal",
+      "text": "NIFTY 50 BUY above 26,480\nTarget 26,620 / 26,740\nSL 26,380\nOnly take on 5m close above trigger. Volume must expand.",
+      "meta": {
+        "pair": "NIFTY50",
+        "direction": "long",
+        "entry": "26480",
+        "tp": [
+          "26620",
+          "26740"
+        ],
+        "sl": "26380",
+        "status": "open",
+        "hit": null,
+        "confidence": 0.8
+      },
+      "createdAt": "2026-12-10T06:02:00Z",
+      "media": null
+    },
+    {
+      "id": "sig-005",
+      "source": "telegram",
+      "chat": "Atlas Crypto VIP",
+      "sender": "Mara",
+      "category": "trading_signal",
+      "text": "BTC TP1 93,600 HIT \u2705 +1.2R secured. Stop moved to entry 92,600. Runner to TP2 94,800.",
+      "meta": {
+        "pair": "BTCUSDT",
+        "direction": "long",
+        "entry": "92600",
+        "tp": [
+          "94800",
+          "96200"
+        ],
+        "sl": "92600",
+        "status": "partial",
+        "hit": "TP1",
+        "confidence": 0.95
+      },
+      "createdAt": "2026-12-10T07:24:00Z",
+      "media": null
+    },
+    {
+      "id": "sig-006",
+      "source": "telegram",
+      "chat": "FX Desk",
+      "sender": "Ola",
+      "category": "trading_signal",
+      "text": "EURUSD BUY 1.1640\nTP 1.1695\nSL 1.1605\nDXY rejecting 99.20, 4H demand in play.",
+      "meta": {
+        "pair": "EURUSD",
+        "direction": "long",
+        "entry": "1.1640",
+        "tp": [
+          "1.1695"
+        ],
+        "sl": "1.1605",
+        "status": "open",
+        "hit": null,
+        "confidence": 0.77
+      },
+      "createdAt": "2026-12-10T05:40:00Z",
+      "media": null
+    },
+    {
+      "id": "sig-007",
+      "source": "whatsapp",
+      "chat": "SMC Room \u2014 WhatsApp",
+      "sender": "K.",
+      "category": "trading_signal",
+      "text": "ETH stopped out at 3,052. -1R. No revenge trade; wait for the next H4 close. Setup invalidated below the swing low.",
+      "meta": {
+        "pair": "ETHUSDT",
+        "direction": "long",
+        "entry": "3122",
+        "tp": [],
+        "sl": "3052",
+        "status": "stopped",
+        "hit": "SL",
+        "confidence": 0.9
+      },
+      "createdAt": "2026-12-10T07:06:00Z",
+      "media": null
+    },
+    {
+      "id": "sig-008",
+      "source": "telegram",
+      "chat": "Solana Scalps",
+      "sender": "Nico",
+      "category": "trading_signal",
+      "text": "SOL/USDT scalp long 188.4\nTP 190.2 / 191.8\nSL 186.9\nOrder block + liquidity sweep, 15m.",
+      "meta": {
+        "pair": "SOLUSDT",
+        "direction": "long",
+        "entry": "188.4",
+        "tp": [
+          "190.2",
+          "191.8"
+        ],
+        "sl": "186.9",
+        "status": "open",
+        "hit": null,
+        "confidence": 0.79
+      },
+      "createdAt": "2026-12-10T05:20:00Z",
+      "media": "chart"
+    },
+    {
+      "id": "sig-009",
+      "source": "telegram",
+      "chat": "Atlas Crypto VIP",
+      "sender": "Mara",
+      "category": "trading_signal",
+      "text": "BNBUSDT short 704.5\nSL 712.0\nTP 696 / 688\nBearish SMT vs BTC, failed reclaim of the range high.",
+      "meta": {
+        "pair": "BNBUSDT",
+        "direction": "short",
+        "entry": "704.5",
+        "tp": [
+          "696",
+          "688"
+        ],
+        "sl": "712.0",
+        "status": "open",
+        "hit": null,
+        "confidence": 0.74
+      },
+      "createdAt": "2026-12-10T04:55:00Z",
+      "media": null
+    },
+    {
+      "id": "sig-010",
+      "source": "whatsapp",
+      "chat": "Index Futures Hub",
+      "sender": "Ravi",
+      "category": "trading_signal",
+      "text": "NIFTY target 26,620 HIT \u2705 booked 70%. Trail the rest under 26,560.",
+      "meta": {
+        "pair": "NIFTY50",
+        "direction": "long",
+        "entry": "26490",
+        "tp": [
+          "26620"
+        ],
+        "sl": "26380",
+        "status": "partial",
+        "hit": "TP1",
+        "confidence": 0.91
+      },
+      "createdAt": "2026-12-10T07:27:00Z",
+      "media": null
+    },
+    {
+      "id": "sig-011",
+      "source": "telegram",
+      "chat": "FX Desk",
+      "sender": "Ola",
+      "category": "trading_signal",
+      "text": "GBPUSD watching 1.3420 supply. No entry yet \u2014 waiting for a 15m CHoCH. Alerts set.",
+      "meta": {
+        "pair": "GBPUSD",
+        "direction": "short",
+        "entry": null,
+        "tp": [],
+        "sl": null,
+        "status": "watch",
+        "hit": null,
+        "confidence": 0.6
+      },
+      "createdAt": "2026-12-10T04:30:00Z",
+      "media": null
+    },
+    {
+      "id": "sig-012",
+      "source": "whatsapp",
+      "chat": "SMC Room \u2014 WhatsApp",
+      "sender": "Tobi",
+      "category": "trading_signal",
+      "text": "BTCUSDT 4H update: internal BOS confirmed, but we are in premium. I am not chasing. Demand zone 91,200\u201391,700 is the area.",
+      "meta": {
+        "pair": "BTCUSDT",
+        "direction": "neutral",
+        "entry": null,
+        "tp": [],
+        "sl": null,
+        "status": "watch",
+        "hit": null,
+        "confidence": 0.66
+      },
+      "createdAt": "2026-12-10T04:10:00Z",
+      "media": "chart"
+    },
+    {
+      "id": "sig-013",
+      "source": "telegram",
+      "chat": "Solana Scalps",
+      "sender": "Nico",
+      "category": "trading_signal",
+      "text": "SOL TP1 190.2 hit. SL to 188.4. Running the second half to 191.8.",
+      "meta": {
+        "pair": "SOLUSDT",
+        "direction": "long",
+        "entry": "188.4",
+        "tp": [
+          "191.8"
+        ],
+        "sl": "188.4",
+        "status": "partial",
+        "hit": "TP1",
+        "confidence": 0.86
+      },
+      "createdAt": "2026-12-10T07:28:00Z",
+      "media": null
+    },
+    {
+      "id": "sig-014",
+      "source": "telegram",
+      "chat": "Atlas Crypto VIP",
+      "sender": "Mara",
+      "category": "trading_signal",
+      "text": "BTC TP2 94,800 HIT \u2705 +2.4R. Full target reached. Flat into the US session.",
+      "meta": {
+        "pair": "BTCUSDT",
+        "direction": "long",
+        "entry": "92600",
+        "tp": [
+          "94800"
+        ],
+        "sl": "92600",
+        "status": "closed",
+        "hit": "TP2",
+        "confidence": 0.97
+      },
+      "createdAt": "2026-12-10T07:29:00Z",
+      "media": null
+    },
+    {
+      "id": "sig-015",
+      "source": "telegram",
+      "chat": "Market Wire",
+      "sender": "Wire",
+      "category": "tech_news",
+      "text": "OpenAI ships a new realtime reasoning model with a 1M-token context window; API pricing drops 30% for batch workloads.",
+      "meta": {},
+      "createdAt": "2026-12-10T06:45:00Z",
+      "media": null
+    },
+    {
+      "id": "sig-016",
+      "source": "whatsapp",
+      "chat": "Movie Club",
+      "sender": "Ade",
+      "category": "new_movie_release",
+      "text": "Dune: Part Three teaser just dropped \u2014 full trailer lands Friday. IMAX tickets open next week.",
+      "meta": {},
+      "createdAt": "2026-12-10T06:15:00Z",
+      "media": null
+    },
+    {
+      "id": "sig-017",
+      "source": "telegram",
+      "chat": "Ops Room",
+      "sender": "Sys",
+      "category": "action_required",
+      "text": "URGENT: rotate the exchange API keys used by the paper desk before Friday. Withdrawal permissions must stay off.",
+      "meta": {},
+      "createdAt": "2026-12-10T05:55:00Z",
+      "media": null
+    },
+    {
+      "id": "sig-018",
+      "source": "whatsapp",
+      "chat": "SMC Room \u2014 WhatsApp",
+      "sender": "K.",
+      "category": "trading_signal",
+      "text": "XAUUSD TP1 4,204 hit \u2705. Move stop to 4,218. Next liquidity pool 4,188.",
+      "meta": {
+        "pair": "XAUUSD",
+        "direction": "short",
+        "entry": "4218",
+        "tp": [
+          "4188",
+          "4170"
+        ],
+        "sl": "4218",
+        "status": "partial",
+        "hit": "TP1",
+        "confidence": 0.88
+      },
+      "createdAt": "2026-12-10T07:26:00Z",
+      "media": null
+    }
+  ]
+}

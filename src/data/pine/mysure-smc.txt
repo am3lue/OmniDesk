@@ -1,0 +1,369 @@
+//@version=6
+// =====================================================================
+//  MYSURE SMC  —  structure + order blocks + FVG/IFVG + golden pocket
+//
+//  One script that models the workflow:
+//    1. Swing structure: BOS (continuation) / CHoCH (reversal), confirmed
+//       on bar close with ta.pivothigh/low -> non-repainting.
+//    2. Order blocks: last opposing candle before a swing break.
+//    3. FVG (3-candle imbalance) that flips into an Inverse FVG (IFVG)
+//       when price closes through it (polarity flip).
+//    4. Fibonacci GOLDEN POCKET (0.618-0.786) of the active swing leg,
+//       plus equilibrium 0.5 and premium/discount shading.
+//    5. Entry = bias + price inside golden pocket + a same-direction
+//       FVG/IFVG/OB touched + confirmation candle.
+//    6. SL beyond the swing leg origin, TP1/TP2 in R multiples.
+//
+//  Built as a strategy so the Strategy Tester works out of the box.
+//  Orders are processed on bar close (no intrabar repaint).
+// =====================================================================
+strategy("MySure SMC", shorttitle = "MySure SMC", overlay = true,
+     max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500,
+     default_qty_type = strategy.fixed, default_qty_value = 1,
+     pyramiding = 0, process_orders_on_close = true, calc_on_every_tick = false)
+
+// ----------------------------- TYPES --------------------------------
+type Zone
+    box  bx
+    int  kind
+    int  ztype
+    int  born
+
+// ------------------------------ INPUTS ------------------------------
+gS = "Structure"
+intLen      = input.int(5,  "Internal pivot length", minval = 2, group = gS)
+swingLen    = input.int(20, "Swing pivot length",    minval = 5, group = gS)
+showInt     = input.bool(true,  "Show internal structure", group = gS)
+showSwing   = input.bool(true,  "Show swing structure",    group = gS)
+eventLook   = input.int(80, "Max bars since last structure break", minval = 1, group = gS)
+
+gZ = "Order blocks / FVG"
+useOB      = input.bool(true, "Use order blocks", group = gZ)
+useFVG     = input.bool(true, "Use FVG / IFVG", group = gZ)
+useIFVG    = input.bool(true, "Flip invalidated FVG into IFVG", group = gZ)
+obSearch   = input.int(15, "OB lookback (bars)", minval = 3, maxval = 50, group = gZ)
+maxZones   = input.int(40, "Max active zones", minval = 5, maxval = 200, group = gZ)
+maxAge     = input.int(200, "Max zone age (bars)", minval = 10, group = gZ)
+ifvgDays   = input.float(3.0, "IFVG visible span (days)", minval = 0.5, step = 0.5, group = gZ)
+fvgCol     = input.color(color.new(color.yellow, 80), "FVG color (yellow)", group = gZ)
+ifvgCol    = input.color(color.new(#B7472A, 70), "IFVG color (brick brown)", group = gZ)
+obCol      = input.color(color.new(color.gray, 80), "Order block color", group = gZ)
+
+gF = "Golden pocket / fib"
+useGolden  = input.bool(true, "Require golden pocket", group = gF)
+goldLo     = input.float(0.618, "Golden from", minval = 0.01, maxval = 0.99, step = 0.001, group = gF)
+goldHi     = input.float(0.786, "Golden to",   minval = 0.01, maxval = 0.99, step = 0.001, group = gF)
+showGold   = input.bool(true, "Draw golden pocket", group = gF)
+showPD     = input.bool(true, "Draw premium/discount", group = gF)
+goldCol    = input.color(color.new(color.yellow, 75), "Golden pocket", group = gF)
+
+gX = "Filters"
+useVolume  = input.bool(true, "Volume filter", group = gX)
+volLen     = input.int(20, "Volume average", minval = 1, group = gX)
+volMult    = input.float(1.3, "Min volume multiplier", minval = 1.0, step = 0.1, group = gX)
+useAdx     = input.bool(true, "ADX filter", group = gX)
+adxLen     = input.int(14, "ADX length", minval = 2, group = gX)
+adxMin     = input.float(18, "ADX minimum", minval = 0, step = 1, group = gX)
+atrFloor   = input.float(0.20, "Min ATR (% of price)", minval = 0, step = 0.05, group = gX)
+cooldown   = input.int(3, "Cooldown (bars)", minval = 0, group = gX)
+
+gE = "Execution"
+useRiskSize= input.bool(true, "Risk-based sizing", group = gE)
+riskPct    = input.float(0.5, "Risk per trade (% equity)", minval = 0.01, step = 0.05, group = gE)
+maxNotionalPct = input.float(80.0, "Max notional (% equity)", minval = 1, step = 5, group = gE)
+slBufAtr   = input.float(0.15, "SL buffer (x ATR beyond leg origin)", minval = 0, step = 0.05, group = gE)
+maxRiskAtr = input.float(10.0, "Skip if risk > (x ATR)", minval = 1, step = 0.5, group = gE)
+tp1R       = input.float(1.0, "TP1 (R multiple)", minval = 0.1, step = 0.1, group = gE)
+tp2R       = input.float(2.0, "TP2 (R multiple)", minval = 0.1, step = 0.1, group = gE)
+webhook    = input.bool(true, "Send JSON alert on entry", group = gE)
+
+gU = "Dashboard"
+useDash    = input.bool(true, "Show dashboard", group = gU)
+
+// --------------------------- INDICATORS -----------------------------
+atr14  = ta.atr(14)
+phInt  = ta.pivothigh(intLen, intLen)
+plInt  = ta.pivotlow(intLen, intLen)
+phSw   = ta.pivothigh(swingLen, swingLen)
+plSw   = ta.pivotlow(swingLen, swingLen)
+[diP, diM, adxVal] = ta.dmi(adxLen, adxLen)
+volSma = ta.sma(volume, volLen)
+int   tfSec        = timeframe.in_seconds(timeframe.period)
+float ifvgLifeBars = tfSec > 0 ? math.max(1.0, ifvgDays * 86400.0 / tfSec) : 1.0
+
+// ------------------------- MARKET STRUCTURE -------------------------
+f_structure(float ph, float pl, int len, bool show, color cBull, color cBear) =>
+    var float upLvl = na
+    var int   upBar = na
+    var float dnLvl = na
+    var int   dnBar = na
+    var int   bias  = 0
+    if not na(ph)
+        upLvl := ph
+        upBar := bar_index - len
+    if not na(pl)
+        dnLvl := pl
+        dnBar := bar_index - len
+    bool brokeBull = false
+    bool brokeBear = false
+    bool wasChoch  = false
+    if not na(upLvl) and close > upLvl
+        brokeBull := true
+        wasChoch  := bias < 0
+        bias      := 1
+        if show
+            line.new(upBar, upLvl, bar_index, upLvl, color = cBull, style = line.style_dashed, width = 1)
+            label.new(math.round((upBar + bar_index) / 2.0), upLvl, wasChoch ? "CHoCH" : "BOS", style = label.style_none, textcolor = cBull, size = size.small)
+        upLvl := na
+    if not na(dnLvl) and close < dnLvl
+        brokeBear := true
+        wasChoch  := bias > 0
+        bias      := -1
+        if show
+            line.new(dnBar, dnLvl, bar_index, dnLvl, color = cBear, style = line.style_dashed, width = 1)
+            label.new(math.round((dnBar + bar_index) / 2.0), dnLvl, wasChoch ? "CHoCH" : "BOS", style = label.style_none, textcolor = cBear, size = size.small)
+        dnLvl := na
+    [bias, brokeBull, brokeBear, wasChoch]
+
+[biasInt, ib, isb, ic] = f_structure(phInt, plInt, intLen, showInt, color.new(color.aqua, 0), color.new(color.orange, 0))
+[biasSw, swBull, swBear, sc] = f_structure(phSw, plSw, swingLen, showSwing, color.new(color.lime, 0), color.new(color.red, 0))
+
+var int lastBullBreak = na
+var int lastBearBreak = na
+if swBull
+    lastBullBreak := bar_index
+if swBear
+    lastBearBreak := bar_index
+
+// ------------------- ACTIVE SWING LEG (for the fib) -----------------
+var float lastH    = na
+var int   lastHBar = na
+var float lastL    = na
+var int   lastLBar = na
+if not na(phSw)
+    lastH    := phSw
+    lastHBar := bar_index - swingLen
+if not na(plSw)
+    lastL    := plSw
+    lastLBar := bar_index - swingLen
+
+int   newerKind = (na(lastH) or na(lastL) or lastH == lastL) ? 0 : lastHBar > lastLBar ? 1 : lastLBar > lastHBar ? -1 : 0
+float legNew    = newerKind == 1 ? lastH : newerKind == -1 ? lastL : na
+float legOld    = newerKind == 1 ? lastL : newerKind == -1 ? lastH : na
+f_ret(float p) => legNew + (legOld - legNew) * p
+float gTop = newerKind == 0 ? na : math.max(f_ret(goldLo), f_ret(goldHi))
+float gBot = newerKind == 0 ? na : math.min(f_ret(goldLo), f_ret(goldHi))
+float eqLvl = newerKind == 0 ? na : f_ret(0.5)
+
+// --------------------- ZONES: OB / FVG / IFVG -----------------------
+var array<Zone> zones = array.new<Zone>()
+
+f_addBox(float top, float bottom, int kind, int ztype, int leftX) =>
+    color bg = ztype == 1 ? ifvgCol : ztype == 2 ? obCol : fvgCol
+    color bc = ztype == 1 ? color.new(#B7472A, 35) : ztype == 2 ? color.new(color.gray, 45) : color.new(color.yellow, 45)
+    box b = box.new(leftX, top, bar_index, bottom, border_color = bc, bgcolor = bg, xloc = xloc.bar_index)
+    array.push(zones, Zone.new(b, kind, ztype, bar_index))
+    if array.size(zones) > maxZones
+        Zone zOld = array.shift(zones)
+        box.delete(zOld.bx)
+
+// FVG creation (confirmed 3-candle imbalance)
+if useFVG and barstate.isconfirmed
+    if low > high[2]
+        f_addBox(low, high[2], 1, 0, bar_index - 2)
+    if high < low[2]
+        f_addBox(low[2], high, -1, 0, bar_index - 2)
+
+// Order blocks on swing breaks (last opposing candle before the break)
+if useOB and swBull and barstate.isconfirmed
+    int obIdx = -1
+    for k = 1 to obSearch
+        if obIdx == -1 and close[k] < open[k]
+            obIdx := k
+    if obIdx >= 0
+        f_addBox(high[obIdx], low[obIdx], 1, 2, bar_index - obIdx)
+if useOB and swBear and barstate.isconfirmed
+    int obIdx2 = -1
+    for k = 1 to obSearch
+        if obIdx2 == -1 and close[k] > open[k]
+            obIdx2 := k
+    if obIdx2 >= 0
+        f_addBox(high[obIdx2], low[obIdx2], -1, 2, bar_index - obIdx2)
+
+// Zone lifecycle: stretch IFVGs, flip FVG -> IFVG, freeze on mitigation or after N days
+if array.size(zones) > 0
+    int zi = array.size(zones) - 1
+    while zi >= 0
+        Zone z = array.get(zones, zi)
+        bool killed = false
+        if z.ztype != 2
+            box.set_right(z.bx, bar_index)
+        float zTop = box.get_top(z.bx)
+        float zBot = box.get_bottom(z.bx)
+        bool covered = low <= zBot and high >= zTop
+        if z.kind == 1 and close < zBot
+            if useIFVG and z.ztype == 0
+                z.kind   := -1
+                z.ztype  := 1
+                z.born   := bar_index
+                box.set_right(z.bx, bar_index)
+                box.set_bgcolor(z.bx, ifvgCol)
+                box.set_border_color(z.bx, color.new(#B7472A, 35))
+            else
+                killed := true
+        else if z.kind == -1 and close > zTop
+            if useIFVG and z.ztype == 0
+                z.kind   := 1
+                z.ztype  := 1
+                z.born   := bar_index
+                box.set_right(z.bx, bar_index)
+                box.set_bgcolor(z.bx, ifvgCol)
+                box.set_border_color(z.bx, color.new(#B7472A, 35))
+            else
+                killed := true
+        else if z.ztype == 1 and covered
+            killed := true
+        else if (bar_index - z.born) > (z.ztype == 1 ? ifvgLifeBars : maxAge)
+            killed := true
+        if killed
+            if z.ztype == 1
+                array.remove(zones, zi)
+            else
+                box.delete(z.bx)
+                array.remove(zones, zi)
+        zi := zi - 1
+
+// Is there a live same-direction zone touched by this bar?
+f_touched(int side) =>
+    bool found = false
+    if array.size(zones) > 0
+        for i = 0 to array.size(zones) - 1
+            Zone z = array.get(zones, i)
+            if z.kind == side and z.born < bar_index
+                if low <= box.get_top(z.bx) and high >= box.get_bottom(z.bx)
+                    found := true
+    found
+
+// ----------------------------- FILTERS ------------------------------
+bool volOk = not useVolume or volume > volSma * volMult
+bool adxOk = not useAdx    or adxVal > adxMin
+bool atrOk = (atr14 / close * 100.0) >= atrFloor
+
+var int lastSigBar = na
+bool coolOk = na(lastSigBar) or (bar_index - lastSigBar) >= cooldown
+bool liveLast = barstate.islastconfirmedhistory or barstate.isrealtime
+
+// ----------------------------- SIGNALS ------------------------------
+bool bullBias = biasSw == 1 and not na(lastBullBreak) and (bar_index - lastBullBreak) <= eventLook
+bool bearBias = biasSw == -1 and not na(lastBearBreak) and (bar_index - lastBearBreak) <= eventLook
+
+bool pocketL = not na(gBot) and high >= gBot and low <= gTop and close > gBot and close < gTop
+bool pocketS = not na(gBot) and high >= gBot and low <= gTop and close > gBot and close < gTop
+bool longSetup  = newerKind == 1  and (not useGolden or pocketL) and close > open
+bool shortSetup = newerKind == -1 and (not useGolden or pocketS) and close < open
+
+bool buySig  = bullBias and longSetup  and f_touched(1)  and volOk and adxOk and atrOk and coolOk and barstate.isconfirmed
+bool sellSig = bearBias and shortSetup and f_touched(-1) and volOk and adxOk and atrOk and coolOk and barstate.isconfirmed
+
+if buySig or sellSig
+    lastSigBar := bar_index
+
+// --------------------------- EXECUTION ------------------------------
+float slLong  = legOld - atr14 * slBufAtr
+float slShort = legOld + atr14 * slBufAtr
+float riskL   = close - slLong
+float riskS   = slShort - close
+
+float tp1L = close + riskL * tp1R
+float tp2L = close + riskL * tp2R
+float tp1S = close - riskS * tp1R
+float tp2S = close - riskS * tp2R
+
+// Risk-normalized size: fixed % of equity at risk, notional capped.
+float riskAmt = strategy.equity * riskPct / 100.0
+float capQty  = close > 0 ? strategy.equity * maxNotionalPct / 100.0 / close : na
+float qtyL    = na
+float qtyS    = na
+if useRiskSize
+    qtyL := riskL > 0 ? riskAmt / riskL : na
+    qtyS := riskS > 0 ? riskAmt / riskS : na
+else
+    qtyL := close > 0 ? strategy.equity / close : na
+    qtyS := close > 0 ? strategy.equity / close : na
+if not na(qtyL) and not na(capQty)
+    qtyL := math.min(qtyL, capQty)
+if not na(qtyS) and not na(capQty)
+    qtyS := math.min(qtyS, capQty)
+
+bool riskOkL = riskL > 0 and riskL <= maxRiskAtr * atr14 and not na(qtyL) and qtyL > 0
+bool riskOkS = riskS > 0 and riskS <= maxRiskAtr * atr14 and not na(qtyS) and qtyS > 0
+
+f_json(string action, float ent, float sl, float tp1, float tp2, float qty, float riskAmtIn) =>
+    '{"event":"TRADE_SIGNAL","action":"' + action + '","symbol":"' + syminfo.ticker + '","timeframe":"' + timeframe.period + '","entry":' + str.tostring(ent, format.mintick) + ',"stop_loss":' + str.tostring(sl, format.mintick) + ',"tp1":' + str.tostring(tp1, format.mintick) + ',"tp2":' + str.tostring(tp2, format.mintick) + ',"qty":' + str.tostring(qty, format.mintick) + ',"risk_usdt":' + str.tostring(riskAmtIn, "#.##") + ',"stop_dist":' + str.tostring(math.abs(ent - sl), format.mintick) + ',"r_tp1":' + str.tostring(tp1R) + ',"r_tp2":' + str.tostring(tp2R) + ',"risk_pct":' + str.tostring(riskPct) + ',"timestamp":' + str.tostring(time) + '}'
+
+if buySig and riskOkL and strategy.position_size == 0
+    string msgL = f_json("BUY", close, slLong, tp1L, tp2L, qtyL, riskAmt)
+    strategy.entry("Long", strategy.long, qty = qtyL, alert_message = msgL)
+    strategy.exit("Long-TP1", from_entry = "Long", qty_percent = 50, stop = slLong, limit = tp1L)
+    strategy.exit("Long-TP2", from_entry = "Long", qty_percent = 100, stop = slLong, limit = tp2L)
+    if webhook
+        alert(msgL, alert.freq_once_per_bar_close)
+
+if sellSig and riskOkS and strategy.position_size == 0
+    string msgS = f_json("SELL", close, slShort, tp1S, tp2S, qtyS, riskAmt)
+    strategy.entry("Short", strategy.short, qty = qtyS, alert_message = msgS)
+    strategy.exit("Short-TP1", from_entry = "Short", qty_percent = 50, stop = slShort, limit = tp1S)
+    strategy.exit("Short-TP2", from_entry = "Short", qty_percent = 100, stop = slShort, limit = tp2S)
+    if webhook
+        alert(msgS, alert.freq_once_per_bar_close)
+
+plotshape(buySig  and riskOkL, title = "BUY",  style = shape.labelup,   location = location.belowbar, color = color.new(color.green, 0), text = "BUY",  textcolor = color.white, size = size.small)
+plotshape(sellSig and riskOkS, title = "SELL", style = shape.labeldown, location = location.abovebar, color = color.new(color.red, 0),   text = "SELL", textcolor = color.white, size = size.small)
+
+
+// --------------------- GOLDEN POCKET / PD DRAWING -------------------
+var line  eqLine   = na
+var box   goldBox  = na
+var box   premBox  = na
+var box   discBox  = na
+var line  legLine  = na
+
+if liveLast and newerKind != 0 and not na(gBot)
+    int leftX  = math.min(nz(lastHBar, bar_index), nz(lastLBar, bar_index))
+    int rightX = bar_index + 10
+    if showGold and na(goldBox)
+        legLine := line.new(nz(lastLBar, bar_index), lastL, nz(lastHBar, bar_index), lastH, color = color.new(color.gray, 30), style = line.style_dashed, width = 1)
+        goldBox := box.new(leftX, gTop, rightX, gBot, border_color = color.new(color.yellow, 20), bgcolor = goldCol, border_width = 1)
+        eqLine  := line.new(leftX, eqLvl, rightX, eqLvl, color = color.new(color.gray, 0), style = line.style_dotted, width = 1)
+    if showPD and na(premBox)
+        premBox := box.new(leftX, math.max(legNew, legOld), rightX, eqLvl, border_color = na, bgcolor = color.new(color.red, 92))
+        discBox := box.new(leftX, eqLvl, rightX, math.min(legNew, legOld), border_color = na, bgcolor = color.new(color.green, 92))
+    if showGold and not na(goldBox)
+        box.set_lefttop(goldBox, leftX, gTop)
+        box.set_rightbottom(goldBox, rightX, gBot)
+        line.set_xy1(eqLine, leftX, eqLvl)
+        line.set_xy2(eqLine, rightX, eqLvl)
+        line.set_xy1(legLine, nz(lastLBar, bar_index), lastL)
+        line.set_xy2(legLine, nz(lastHBar, bar_index), lastH)
+    if showPD and not na(premBox)
+        box.set_lefttop(premBox, leftX, math.max(legNew, legOld))
+        box.set_rightbottom(premBox, rightX, eqLvl)
+        box.set_lefttop(discBox, leftX, eqLvl)
+        box.set_rightbottom(discBox, rightX, math.min(legNew, legOld))
+
+// ----------------------------- DASHBOARD ----------------------------
+var table dash = table.new(position.top_right, 2, 5, frame_color = color.gray, border_color = color.gray, border_width = 1)
+f_biasTxt(int b) => b > 0 ? "Bullish" : b < 0 ? "Bearish" : "—"
+f_zoneTxt(float px) =>
+    na(gBot) or na(eqLvl) ? "—" : px < gBot ? "Below pocket" : px > gTop ? (px > eqLvl ? "Premium" : "Discount") : "In pocket"
+if useDash and liveLast
+    table.cell(dash, 0, 0, "MySure SMC", text_color = color.white, bgcolor = color.new(color.blue, 20))
+    table.cell(dash, 1, 0, syminfo.ticker, text_color = color.white, bgcolor = color.new(color.blue, 20))
+    table.cell(dash, 0, 1, "Swing bias", text_color = color.white)
+    table.cell(dash, 1, 1, f_biasTxt(biasSw), text_color = biasSw > 0 ? color.lime : biasSw < 0 ? color.red : color.gray)
+    table.cell(dash, 0, 2, "Internal bias", text_color = color.white)
+    table.cell(dash, 1, 2, f_biasTxt(biasInt), text_color = biasInt > 0 ? color.lime : biasInt < 0 ? color.red : color.gray)
+    table.cell(dash, 0, 3, "Leg / price", text_color = color.white)
+    table.cell(dash, 1, 3, (newerKind == 1 ? "Up-leg" : newerKind == -1 ? "Down-leg" : "—") + " / " + f_zoneTxt(close), text_color = color.white)
+    table.cell(dash, 0, 4, "ADX / zones", text_color = color.white)
+    table.cell(dash, 1, 4, str.tostring(adxVal, "#.#") + " / " + str.tostring(array.size(zones)), text_color = color.white)

@@ -1,0 +1,436 @@
+
+ //@version=6
+indicator("Auto Fib Retracement with Signals [Optimized]", overlay=true, max_lines_count=100, max_labels_count=100)
+
+//====================================================
+// 1. BASIC SETTINGS
+//====================================================
+
+devTooltip = "Deviation is a multiplier that determines how much the price must move away from the previous pivot before a new pivot is recognized."
+depthTooltip = "The minimum number of candles considered when calculating the indicator."
+
+// Pivot Settings
+threshold_multiplier = input.float(title="Deviation", defval=3, minval=0, tooltip=devTooltip)
+depth = input.int(title="Depth", defval=10, minval=2, tooltip=depthTooltip)
+reverse = input.bool(false, "Reverse", display=display.data_window)
+
+//====================================================
+// 2. EXTENSION SETTINGS
+//====================================================
+
+var extendLeft = input.bool(false, "Extend Left       |       Extend Right", inline="Extension")
+var extendRight = input.bool(true, "", inline="Extension")
+
+var extending = extend.none
+
+if extendLeft and extendRight
+    extending := extend.both
+else if extendLeft
+    extending := extend.left
+else if extendRight
+    extending := extend.right
+
+//====================================================
+// 3. DISPLAY SETTINGS
+//====================================================
+
+prices = input.bool(true, "Show Prices", display=display.data_window)
+levels = input.bool(true, "Show Levels", inline="Levels", display=display.data_window)
+
+levelsFormat = input.string("Values", "", options=["Values", "Percentages"], inline="Levels", display=display.data_window)
+
+labelsPosition = input.string("Left", "Label Position", options=["Left", "Right"], display=display.data_window)
+
+var int backgroundTransparency = input.int(85, "Background Transparency", minval=0, maxval=100, display=display.data_window)
+
+//====================================================
+// 4. SIGNAL SETTINGS
+//====================================================
+
+signalLookback = input.int(3, "Lookback Period", minval=1, maxval=10, group="Signal Settings")
+
+useVolume = input.bool(true, "Use Volume Confirmation", group="Signal Settings")
+
+minVolumeMultiplier = input.float(1.5, "Minimum Volume Multiplier", minval=1.0, group="Signal Settings")
+
+//====================================================
+// 5. ZIGZAG IMPORT
+//====================================================
+
+import TradingView/ZigZag/7 as zigzag
+
+//====================================================
+// 6. ZIGZAG UPDATE FUNCTION
+//====================================================
+
+update() =>
+    var settings = zigzag.Settings.new(
+         threshold_multiplier,
+         depth,
+         color(na),
+         false,
+         false,
+         false,
+         false,
+         "Absolute",
+         true
+         )
+
+    var zigzag.ZigZag zigZag = zigzag.newInstance(settings)
+
+    var zigzag.Pivot lastP = na
+    var float startPrice = na
+    var float height = na
+
+    if barstate.islast and zigZag.pivots.size() < 2
+        runtime.error("Insufficient data to calculate Auto Fib Retracement. Switch to a lower timeframe or reduce the Depth setting.")
+
+    settings.devThreshold := ta.atr(10) / close * 100 * threshold_multiplier
+
+    if zigZag.update()
+        lastP := zigZag.lastPivot()
+
+        if not na(lastP)
+            var line lineLast = na
+
+            if na(lineLast)
+                lineLast := line.new(
+                     lastP.start,
+                     lastP.end,
+                     xloc=xloc.bar_time,
+                     color=color.gray,
+                     width=1,
+                     style=line.style_dashed
+                     )
+            else
+                line.set_first_point(lineLast, lastP.start)
+                line.set_second_point(lineLast, lastP.end)
+
+            startPrice := reverse ? lastP.start.price : lastP.end.price
+
+            endPrice = reverse ? lastP.end.price : lastP.start.price
+
+            height := (startPrice > endPrice ? -1 : 1) * math.abs(startPrice - endPrice)
+
+    [lastP, startPrice, height]
+
+// Execute ZigZag update
+[lastP, startPrice, height] = update()
+
+//====================================================
+// 7. OPTIMIZED LINE DRAWING
+//====================================================
+
+_draw_line(price, col) =>
+    var line id = na
+
+    if na(id)
+        id := line.new(
+             lastP.start.time,
+             price,
+             lastP.end.time,
+             price,
+             xloc=xloc.bar_time,
+             color=col,
+             width=1,
+             extend=extending
+             )
+
+    line.set_xy1(id, lastP.start.time, price)
+    line.set_xy2(id, lastP.end.time, price)
+
+    id
+
+//====================================================
+// 8. OPTIMIZED LABEL DRAWING
+//====================================================
+
+_draw_label(price, txt, txtColor) =>
+    x = labelsPosition == "Left" ? lastP.start.time : not extendRight ? lastP.end.time : time
+
+    labelStyle = labelsPosition == "Left" ? label.style_label_right : label.style_label_left
+
+    align = labelsPosition == "Left" ? text.align_right : text.align_left
+
+    labelsAlignStrLeft = txt + '\n ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏ \n'
+
+    labelsAlignStrRight = '       ' + txt + '\n ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏  ‏ \n'
+
+    labelsAlignStr = labelsPosition == "Left" ? labelsAlignStrLeft : labelsAlignStrRight
+
+    var label id = na
+
+    if na(id)
+        id := label.new(
+             x=x,
+             y=price,
+             xloc=xloc.bar_time,
+             text=labelsAlignStr,
+             textcolor=txtColor,
+             style=labelStyle,
+             textalign=align,
+             color=#00000000
+             )
+
+    label.set_xy(id, x, price)
+    label.set_text(id, labelsAlignStr)
+    label.set_textcolor(id, txtColor)
+
+    id
+
+//====================================================
+// 9. FIBONACCI LABEL FORMATTING
+//====================================================
+
+_wrap(txt) =>
+    "(" + str.tostring(txt, format.mintick) + ")"
+
+_label_txt(level, price) =>
+    l = levelsFormat == "Values" ? str.tostring(level) : str.tostring(level * 100) + "%"
+
+    (levels ? l : "") + (prices ? _wrap(price) : "")
+
+//====================================================
+// 10. LEVEL CROSSING DETECTION
+//====================================================
+
+_crossing_level(series float sr, series float r) =>
+    (r > sr and r < sr[1]) or (r < sr and r > sr[1])
+
+//====================================================
+// 11. OPTIMIZED FIBONACCI LEVEL PROCESSING
+//====================================================
+
+processLevel(bool show, float value, color colorL, line lineIdOther) =>
+
+    float m = value
+
+    r = startPrice + height * m
+
+    crossed = _crossing_level(close, r)
+
+    line lineId = lineIdOther
+
+    if show and not na(lastP)
+
+        // Update drawings only on the latest chart bar
+        if barstate.islast
+
+            lineId := _draw_line(r, colorL)
+
+            _draw_label(r, _label_txt(m, r), colorL)
+
+            // Create each background fill only once
+            if not na(lineIdOther)
+                var linefill fillId = na
+
+                if na(fillId)
+                    fillId := linefill.new(
+                         lineId,
+                         lineIdOther,
+                         color=color.new(colorL, backgroundTransparency)
+                         )
+
+        // Preserve crossing alerts
+        if crossed
+            alert(
+                 "Autofib: " + syminfo.ticker +
+                 " crossed level " + str.tostring(value)
+                 )
+
+    lineId
+
+//====================================================
+// 12. FIBONACCI LEVEL CONFIGURATION
+//====================================================
+
+// Level 0
+show_0 = input.bool(true, "", inline="Level0", display=display.data_window)
+value_0 = input.float(0, "", inline="Level0", display=display.data_window)
+color_0 = input.color(#787b86, "", inline="Level0", display=display.data_window)
+
+// Level 0.236
+show_0_236 = input.bool(true, "", inline="Level0", display=display.data_window)
+value_0_236 = input.float(0.236, "", inline="Level0", display=display.data_window)
+color_0_236 = input.color(#f44336, "", inline="Level0", display=display.data_window)
+
+// Level 0.382
+show_0_382 = input.bool(true, "", inline="Level1", display=display.data_window)
+value_0_382 = input.float(0.382, "", inline="Level1", display=display.data_window)
+color_0_382 = input.color(#81c784, "", inline="Level1", display=display.data_window)
+
+// Level 0.5
+show_0_5 = input.bool(true, "", inline="Level1", display=display.data_window)
+value_0_5 = input.float(0.5, "", inline="Level1", display=display.data_window)
+color_0_5 = input.color(#4caf50, "", inline="Level1", display=display.data_window)
+
+// Level 0.618
+show_0_618 = input.bool(true, "", inline="Level2", display=display.data_window)
+value_0_618 = input.float(0.618, "", inline="Level2", display=display.data_window)
+color_0_618 = input.color(#009688, "", inline="Level2", display=display.data_window)
+
+// Level 0.786
+show_0_786 = input.bool(true, "", inline="Level3", display=display.data_window)
+value_0_786 = input.float(0.786, "", inline="Level3", display=display.data_window)
+color_0_786 = input.color(#64b5f6, "", inline="Level3", display=display.data_window)
+
+// Level 1
+show_1 = input.bool(true, "", inline="Level3", display=display.data_window)
+value_1 = input.float(1, "", inline="Level3", display=display.data_window)
+color_1 = input.color(#787b86, "", inline="Level3", display=display.data_window)
+
+// Level 1.618
+show_1_618 = input.bool(true, "", inline="Level4", display=display.data_window)
+value_1_618 = input.float(1.618, "", inline="Level4", display=display.data_window)
+color_1_618 = input.color(#2962ff, "", inline="Level4", display=display.data_window)
+
+// Level 2.618
+show_2_618 = input.bool(true, "", inline="Level5", display=display.data_window)
+value_2_618 = input.float(2.618, "", inline="Level5", display=display.data_window)
+color_2_618 = input.color(#f44336, "", inline="Level5", display=display.data_window)
+
+//====================================================
+// 13. VOLUME CALCULATIONS
+//====================================================
+
+smaVol20 = ta.sma(volume, 20)
+
+isStrong = volume > smaVol20 * minVolumeMultiplier
+
+//====================================================
+// 14. FIBONACCI PRICE CALCULATIONS
+//====================================================
+
+fib0618 = startPrice + height * 0.618
+fib0786 = startPrice + height * 0.786
+
+fib1618 = startPrice + height * 1.618
+fib2618 = startPrice + height * 2.618
+
+//====================================================
+// 15. BUY SIGNAL CALCULATIONS
+//====================================================
+
+// Calculate crossovers on every bar
+crossUp0618 = ta.crossover(close, fib0618)
+crossUp0786 = ta.crossover(close, fib0786)
+
+bullishCandle = close > open
+
+// BUY: Cross above 0.618 or 0.786
+// Confirmed by bullish candle and optional volume
+
+buySignal = show_0_618 and show_0_786 and
+     (crossUp0618 or crossUp0786) and
+     bullishCandle and
+     (not useVolume or isStrong)
+
+//====================================================
+// 16. SELL SIGNAL CALCULATIONS
+//====================================================
+
+// Calculate crossunders on every bar
+crossDown1618 = ta.crossunder(close, fib1618)
+crossDown2618 = ta.crossunder(close, fib2618)
+
+bearishCandle = close < open
+
+// SELL: Cross below 1.618 or 2.618
+// Confirmed by bearish candle and optional volume
+
+sellSignal = show_1_618 and show_2_618 and
+     (crossDown1618 or crossDown2618) and
+     bearishCandle and
+     (not useVolume or isStrong)
+
+//====================================================
+// 17. BUY / SELL SIGNAL PLOTTING
+//====================================================
+
+plotshape(
+     buySignal,
+     title="Buy Signal",
+     style=shape.triangleup,
+     location=location.belowbar,
+     color=color.green,
+     size=size.small
+     )
+
+plotshape(
+     sellSignal,
+     title="Sell Signal",
+     style=shape.triangledown,
+     location=location.abovebar,
+     color=color.red,
+     size=size.small
+     )
+
+//====================================================
+// 18. BUY / SELL LABELS
+//====================================================
+
+if buySignal
+    label.new(
+         bar_index,
+         low,
+         "BUY",
+         color=color.new(color.green, 0),
+         style=label.style_label_up,
+         textcolor=color.white,
+         size=size.normal,
+         yloc=yloc.belowbar
+         )
+
+if sellSignal
+    label.new(
+         bar_index,
+         high,
+         "SELL",
+         color=color.new(color.red, 0),
+         style=label.style_label_down,
+         textcolor=color.white,
+         size=size.normal,
+         yloc=yloc.abovebar
+         )
+
+//====================================================
+// 19. ALERT CONDITIONS
+//====================================================
+
+alertcondition(
+     buySignal,
+     "Buy Signal",
+     "Fibonacci Buy Signal Generated"
+     )
+
+alertcondition(
+     sellSignal,
+     "Sell Signal",
+     "Fibonacci Sell Signal Generated"
+     )
+
+//====================================================
+// 20. DRAW FIBONACCI LEVELS
+//====================================================
+
+lineId0 = processLevel(show_0, value_0, color_0, line(na))
+
+lineId1 = processLevel(show_0_236, value_0_236, color_0_236, lineId0)
+
+lineId2 = processLevel(show_0_382, value_0_382, color_0_382, lineId1)
+
+lineId3 = processLevel(show_0_5, value_0_5, color_0_5, lineId2)
+
+lineId4 = processLevel(show_0_618, value_0_618, color_0_618, lineId3)
+
+lineId5 = processLevel(show_0_786, value_0_786, color_0_786, lineId4)
+
+lineId6 = processLevel(show_1, value_1, color_1, lineId5)
+
+lineId7 = processLevel(show_1_618, value_1_618, color_1_618, lineId6)
+
+lineId8 = processLevel(show_2_618, value_2_618, color_2_618, lineId7)
+
+//====================================================
+// END OF OPTIMIZED AUTO FIB INDICATOR
+//====================================================

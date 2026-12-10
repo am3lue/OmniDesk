@@ -1,0 +1,246 @@
+//@version=6
+// =====================================================================
+//  SURE2 FIB  —  non-repainting Auto-Fib + execution signals
+//  Successor to "Sure Fib with ranges".
+//
+//  What changed vs the original:
+//   - NO TradingView/ZigZag import. Pivots use ta.pivothigh/low, which
+//     are only known `depth` bars later and never change -> no repaint.
+//   - ATR-scaled deviation filter between alternating pivots (flexible
+//     across 1h / 30m instead of a fixed percentage).
+//   - Symmetric logic: longs on 0.618/0.786 recovery from a swing high,
+//     shorts on 0.618/0.786 rejection from a swing low. (The old script
+//     used extension levels 1.618/2.618 for shorts, which is backwards.)
+//   - Level toggles use OR, not AND.
+//   - Confirmed on bar close + optional hold confirmation + cooldown.
+//   - Regime filters: ADX, volume, and a minimum ATR% floor (so the stop
+//     is wide enough to clear fees on low timeframes).
+//   - Explicit stop/target: ATR stop and R multiple, with a webhook JSON.
+//
+//  NOTE: signal logic is causal/non-repainting. The *drawn* fib is
+//  re-anchored on the last bar for a clean chart (display only).
+// =====================================================================
+indicator("Sure2 Fib", shorttitle = "Sure2 Fib", overlay = true,
+     max_lines_count = 100, max_labels_count = 100, max_boxes_count = 100,
+     max_bars_back = 500)
+
+// ------------------------------ INPUTS ------------------------------
+gS = "Structure"
+depth      = input.int(20, "Pivot depth", minval = 2, group = gS,
+     tooltip = "Bars each side of a pivot. Use ~10-20 on 1h, 20-30 on 30m.")
+devMult    = input.float(2.0, "Deviation (x ATR%)", minval = 0.1, step = 0.1, group = gS,
+     tooltip = "Minimum move away from the prior pivot, in ATR units. Higher = fewer, bigger swings.")
+
+gSig = "Signals"
+confirmBars = input.int(1, "Hold confirmation (bars)", minval = 1, maxval = 10, group = gSig,
+     tooltip = "Close must remain beyond the level this many bars. 1 = entry on the cross bar.")
+cooldown    = input.int(2, "Cooldown between signals (bars)", minval = 0, group = gSig)
+
+gF = "Filters"
+useVolume  = input.bool(true, "Volume filter", group = gF)
+volLen     = input.int(20, "Volume average length", minval = 1, group = gF)
+volMult    = input.float(1.5, "Min volume multiplier", minval = 1.0, step = 0.1, group = gF)
+useAdx     = input.bool(true, "ADX regime filter", group = gF)
+adxLen     = input.int(14, "ADX length", minval = 2, group = gF)
+adxMin     = input.float(20.0, "ADX minimum", minval = 0, step = 1, group = gF)
+atrFloorPct = input.float(0.25, "Min ATR (% of price)", minval = 0, step = 0.05, group = gF,
+     tooltip = "Skip signals when ATR/price is below this. Prevents fee-dominated trades on low TFs.")
+
+gE = "Execution"
+slMult = input.float(2.0, "Stop loss (x ATR)", minval = 0.1, step = 0.1, group = gE)
+rr     = input.float(3.0, "Risk/Reward", minval = 0.1, step = 0.1, group = gE)
+webhook = input.bool(true, "Send JSON webhook alert", group = gE)
+
+gL = "Fibonacci levels"
+show_0     = input.bool(true,  "0",     inline = "L0", group = gL)
+value_0    = input.float(0.0,  "",      inline = "L0", group = gL)
+color_0    = input.color(#787b86, "",   inline = "L0", group = gL)
+show_0_236 = input.bool(true,  "0.236", inline = "L1", group = gL)
+value_0_236 = input.float(0.236, "",    inline = "L1", group = gL)
+color_0_236 = input.color(#f44336, "",  inline = "L1", group = gL)
+show_0_382 = input.bool(true,  "0.382", inline = "L2", group = gL)
+value_0_382 = input.float(0.382, "",    inline = "L2", group = gL)
+color_0_382 = input.color(#81c784, "",  inline = "L2", group = gL)
+show_0_5   = input.bool(true,  "0.5",   inline = "L3", group = gL)
+value_0_5  = input.float(0.5, "",       inline = "L3", group = gL)
+color_0_5  = input.color(#4caf50, "",   inline = "L3", group = gL)
+show_0_618 = input.bool(true,  "0.618", inline = "L4", group = gL)
+value_0_618 = input.float(0.618, "",    inline = "L4", group = gL)
+color_0_618 = input.color(#009688, "",  inline = "L4", group = gL)
+show_0_786 = input.bool(true,  "0.786", inline = "L5", group = gL)
+value_0_786 = input.float(0.786, "",    inline = "L5", group = gL)
+color_0_786 = input.color(#64b5f6, "",  inline = "L5", group = gL)
+show_1     = input.bool(true,  "1",     inline = "L6", group = gL)
+value_1    = input.float(1.0, "",       inline = "L6", group = gL)
+color_1    = input.color(#787b86, "",   inline = "L6", group = gL)
+show_1_618 = input.bool(true,  "1.618", inline = "L7", group = gL)
+value_1_618 = input.float(1.618, "",    inline = "L7", group = gL)
+color_1_618 = input.color(#2962ff, "",  inline = "L7", group = gL)
+show_2_618 = input.bool(true,  "2.618", inline = "L8", group = gL)
+value_2_618 = input.float(2.618, "",    inline = "L8", group = gL)
+color_2_618 = input.color(#f44336, "",  inline = "L8", group = gL)
+
+gD = "Display"
+extendLeft      = input.bool(false, "Extend left", group = gD)
+extendRightBars = input.int(12, "Extend right (bars)", minval = 0, group = gD)
+labelsLeft      = input.bool(true, "Labels on left", group = gD)
+showLevels      = input.bool(true, "Show level values", group = gD)
+showPrices      = input.bool(true, "Show prices", group = gD)
+bgTransp        = input.int(85, "Fill transparency", minval = 0, maxval = 100, group = gD)
+
+// --------------------------- INDICATORS -----------------------------
+atr10 = ta.atr(10)
+atr14 = ta.atr(14)
+ph    = ta.pivothigh(depth, depth)
+pl    = ta.pivotlow(depth, depth)
+[diPlus, diMinus, adxVal] = ta.dmi(adxLen, adxLen)
+volSma = ta.sma(volume, volLen)
+
+// ------------------- NON-REPAINTING ZIGZAG STATE --------------------
+var float pLast     = na
+var int   pLastBar  = na
+var int   pLastKind = 0
+var float pPrev     = na
+var int   pPrevBar  = na
+var int   pPrevKind = 0
+
+float devPct = devMult * (atr10 / close * 100.0)
+
+if not na(ph)
+    int   cbar = bar_index - depth
+    if pLastKind != 1
+        if na(pLast) or math.abs(ph - pLast) / pLast * 100.0 >= devPct
+            if not na(pLast)
+                pPrev     := pLast
+                pPrevBar  := pLastBar
+                pPrevKind := pLastKind
+            pLast     := ph
+            pLastBar  := cbar
+            pLastKind := 1
+    else if ph > pLast
+        pLast    := ph
+        pLastBar := cbar
+
+if not na(pl)
+    int   cbar = bar_index - depth
+    if pLastKind != -1
+        if na(pLast) or math.abs(pl - pLast) / pLast * 100.0 >= devPct
+            if not na(pLast)
+                pPrev     := pLast
+                pPrevBar  := pLastBar
+                pPrevKind := pLastKind
+            pLast     := pl
+            pLastBar  := cbar
+            pLastKind := -1
+    else if pl < pLast
+        pLast    := pl
+        pLastBar := cbar
+
+bool hasFib = not na(pPrev) and not na(pLast) and pPrev != pLast
+
+// The fib is anchored on the last completed leg: older pivot -> newer pivot
+float fStart = hasFib ? pLast : na
+float fEnd   = hasFib ? pPrev : na
+float fH     = hasFib ? (fStart > fEnd ? -1.0 : 1.0) * math.abs(fStart - fEnd) : na
+
+f_price(float lvl) => fStart + fH * lvl
+
+// Trade levels: 0.618 / 0.786 retracement, symmetric for both sides
+float lvl618 = hasFib ? f_price(value_0_618) : na
+float lvl786 = hasFib ? f_price(value_0_786) : na
+
+// --------------------- CROSSOVER / HOLD STATE -----------------------
+bool xUp618 = ta.crossover(close, lvl618)
+bool xUp786 = ta.crossover(close, lvl786)
+bool xDn618 = ta.crossunder(close, lvl618)
+bool xDn786 = ta.crossunder(close, lvl786)
+
+var int above618 = 0
+var int above786 = 0
+var int below618 = 0
+var int below786 = 0
+above618 := (not na(lvl618) and close > lvl618) ? above618 + 1 : 0
+above786 := (not na(lvl786) and close > lvl786) ? above786 + 1 : 0
+below618 := (not na(lvl618) and close < lvl618) ? below618 + 1 : 0
+below786 := (not na(lvl786) and close < lvl786) ? below786 + 1 : 0
+
+// ----------------------------- FILTERS ------------------------------
+bool volOk   = not useVolume or volume > volSma * volMult
+bool adxOk   = not useAdx    or adxVal > adxMin
+bool atrOk   = (atr14 / close * 100.0) >= atrFloorPct
+bool bullCnd = close > open
+bool bearCnd = close < open
+
+var int lastSigBar = na
+bool coolOk = na(lastSigBar) or (bar_index - lastSigBar) >= cooldown
+
+// ----------------------------- SIGNALS ------------------------------
+// Long: newer pivot is a HIGH (up-leg complete) and price recovers above retracement.
+// Short: newer pivot is a LOW (down-leg complete) and price rejects below retracement.
+bool rawBuy  = pLastKind == 1 and ((xUp618 and above618 >= confirmBars) or (xUp786 and above786 >= confirmBars))
+bool rawSell = pLastKind == -1 and ((xDn618 and below618 >= confirmBars) or (xDn786 and below786 >= confirmBars))
+
+bool buySig  = rawBuy  and bullCnd and volOk and adxOk and atrOk and coolOk and barstate.isconfirmed
+bool sellSig = rawSell and bearCnd and volOk and adxOk and atrOk and coolOk and barstate.isconfirmed
+
+if buySig or sellSig
+    lastSigBar := bar_index
+
+// --------------------------- EXECUTION ------------------------------
+float buySL  = close - atr14 * slMult
+float buyTP  = close + atr14 * slMult * rr
+float sellSL = close + atr14 * slMult
+float sellTP = close - atr14 * slMult * rr
+
+if webhook and buySig
+    alert('{"event":"TRADE_SIGNAL","action":"BUY","symbol":"' + syminfo.ticker + '","timeframe":"' + timeframe.period + '","entry":' + str.tostring(close, format.mintick) + ',"stop_loss":' + str.tostring(buySL, format.mintick) + ',"take_profit":' + str.tostring(buyTP, format.mintick) + ',"rr":' + str.tostring(rr) + ',"atr":' + str.tostring(atr14, format.mintick) + ',"timestamp":' + str.tostring(time) + '}', alert.freq_once_per_bar_close)
+if webhook and sellSig
+    alert('{"event":"TRADE_SIGNAL","action":"SELL","symbol":"' + syminfo.ticker + '","timeframe":"' + timeframe.period + '","entry":' + str.tostring(close, format.mintick) + ',"stop_loss":' + str.tostring(sellSL, format.mintick) + ',"take_profit":' + str.tostring(sellTP, format.mintick) + ',"rr":' + str.tostring(rr) + ',"atr":' + str.tostring(atr14, format.mintick) + ',"timestamp":' + str.tostring(time) + '}', alert.freq_once_per_bar_close)
+
+plotshape(buySig,  title = "BUY",  style = shape.labelup,   location = location.belowbar, color = color.new(color.green, 0), text = "BUY",  textcolor = color.white, size = size.small)
+plotshape(sellSig, title = "SELL", style = shape.labeldown, location = location.abovebar, color = color.new(color.red, 0),   text = "SELL", textcolor = color.white, size = size.small)
+
+alertcondition(buySig,  "Sure2 Fib BUY",  "Sure2 Fib BUY signal")
+alertcondition(sellSig, "Sure2 Fib SELL", "Sure2 Fib SELL signal")
+
+// --------------------------- FIB DRAWING ----------------------------
+// Display only: re-anchored on the last bar so the chart stays clean.
+levelsArr = array.from(value_0, value_0_236, value_0_382, value_0_5, value_0_618, value_0_786, value_1, value_1_618, value_2_618)
+showArr   = array.from(show_0, show_0_236, show_0_382, show_0_5, show_0_618, show_0_786, show_1, show_1_618, show_2_618)
+colorsArr = array.from(color_0, color_0_236, color_0_382, color_0_5, color_0_618, color_0_786, color_1, color_1_618, color_2_618)
+
+var array<line>     fibLines = array.new<line>()
+var array<label>    fibLabs  = array.new<label>()
+var array<linefill> fibFills = array.new<linefill>()
+
+f_lbl(float lvl, float pr) =>
+    (showLevels ? str.tostring(lvl) : "") + (showLevels and showPrices ? " " : "") + (showPrices ? "(" + str.tostring(pr, format.mintick) + ")" : "")
+
+if barstate.islast and hasFib
+    if array.size(fibLines) == 0
+        for i = 0 to 8
+            array.push(fibLines, line.new(pLastBar, close, bar_index, close, xloc = xloc.bar_index, color = color.gray, width = 1))
+            array.push(fibLabs, label.new(bar_index, close, "", xloc = xloc.bar_index, yloc = yloc.price, style = labelsLeft ? label.style_label_right : label.style_label_left, color = #00000000, textcolor = color.gray, size = size.small))
+        for i = 1 to 8
+            array.push(fibFills, linefill.new(array.get(fibLines, i - 1), array.get(fibLines, i), color.new(color.gray, bgTransp)))
+
+    int leftX  = extendLeft ? math.min(nz(pPrevBar, bar_index), nz(pLastBar, bar_index)) : nz(pLastBar, bar_index)
+    int rightX = bar_index + extendRightBars
+
+    for i = 0 to 8
+        float lv = array.get(levelsArr, i)
+        float pr = fStart + fH * lv
+        bool  sh = array.get(showArr, i)
+        color cl = array.get(colorsArr, i)
+        line  ln = array.get(fibLines, i)
+        line.set_xy1(ln, leftX, pr)
+        line.set_xy2(ln, rightX, pr)
+        line.set_color(ln, sh ? cl : color.new(color.gray, 100))
+        label lb = array.get(fibLabs, i)
+        label.set_xy(lb, labelsLeft ? leftX : rightX, pr)
+        label.set_text(lb, sh ? f_lbl(lv, pr) : "")
+        label.set_textcolor(lb, cl)
+
+    for i = 1 to 8
+        bool vis = array.get(showArr, i) and array.get(showArr, i - 1)
+        linefill.set_color(array.get(fibFills, i - 1), vis ? color.new(array.get(colorsArr, i), bgTransp) : color.new(color.gray, 100))

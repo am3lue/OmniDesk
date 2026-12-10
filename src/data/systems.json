@@ -1,0 +1,90 @@
+[
+  {
+    "id": "signals",
+    "name": "Signal Board",
+    "origin": "trading/",
+    "stack": "Node 22 \u00b7 SQLite \u00b7 Baileys \u00b7 Telegram \u00b7 Tesseract",
+    "status": "connected",
+    "desc": "WhatsApp and Telegram ingestion, OCR and rule/LLM classification. Ported here as a local board with a paste-to-parse workflow.",
+    "metrics": [
+      [
+        "Sources",
+        "4"
+      ],
+      [
+        "Categories",
+        "5"
+      ],
+      [
+        "Parser",
+        "regex + rules"
+      ]
+    ]
+  },
+  {
+    "id": "mysure",
+    "name": "MySure Engine",
+    "origin": "Trading/ (Julia)",
+    "stack": "Julia 1.13 \u00b7 Binance REST \u00b7 Backtester",
+    "status": "paper",
+    "desc": "SMC + golden-pocket strategy, 3-year vectorised backtests and a risk-sized Binance bot. Runs in dry-run/testnet by default.",
+    "metrics": [
+      [
+        "Risk / trade",
+        "0.5%"
+      ],
+      [
+        "Max notional",
+        "80%"
+      ],
+      [
+        "Daily halt",
+        "3%"
+      ]
+    ]
+  },
+  {
+    "id": "omnipilot",
+    "name": "BNB OmniPilot",
+    "origin": "BNB-OmniPilot/",
+    "stack": "Python \u00b7 FastAPI \u00b7 OpenRouter \u00b7 Binance SDK",
+    "status": "simulation",
+    "desc": "Nine-agent trading OS with quant engine, backtester, sub-accounts, Convert, x402 payments and MCP. Currently pinned to SIMULATION.",
+    "metrics": [
+      [
+        "Agents",
+        "9"
+      ],
+      [
+        "Mode",
+        "SIMULATION"
+      ],
+      [
+        "Max order",
+        "$1,000"
+      ]
+    ]
+  },
+  {
+    "id": "openscalp",
+    "name": "OpenScalp Bridge",
+    "origin": "OpenScalp/",
+    "stack": "C# .NET 8 \u00b7 SignalR \u00b7 QUIK \u00b7 Prometheus",
+    "status": "offline",
+    "desc": "Read-only QUIK order-book and trade relay over SignalR. The browser view uses Binance public depth when available and a simulated ladder otherwise.",
+    "metrics": [
+      [
+        "Venue",
+        "QUIK"
+      ],
+      [
+        "Ports",
+        "34130/34131"
+      ],
+      [
+        "Hub",
+        "/tradingHub"
+      ]
+    ]
+  }
+]

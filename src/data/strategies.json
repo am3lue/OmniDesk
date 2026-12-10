@@ -1,0 +1,125 @@
+[
+  {
+    "slug": "bluealgo-smc-pro",
+    "name": "BlueAlgo SMC Pro",
+    "kind": "Indicator",
+    "file": "bluealgo-smc-pro.txt",
+    "lines": 270,
+    "summary": "Institutional Smart Money Concepts overlay: dual internal/swing structure, BOS & CHoCH, auto-mitigated order blocks, fair value gaps, EQH/EQL liquidity and premium/discount zones.",
+    "tags": [
+      "SMC",
+      "Order blocks",
+      "FVG",
+      "Liquidity",
+      "Non-repainting"
+    ],
+    "origin": "Pine v6 \u00b7 TradingView"
+  },
+  {
+    "slug": "mysure-smc",
+    "name": "MySure SMC",
+    "kind": "Strategy",
+    "file": "mysure-smc.txt",
+    "lines": 369,
+    "summary": "The strategy ported to the Julia engine. Structure + order blocks + FVG/IFVG + golden pocket entries, ATR stop, TP1/TP2 in R multiples, processed on bar close.",
+    "tags": [
+      "SMC",
+      "Golden pocket",
+      "IFVG",
+      "Strategy",
+      "R multiples"
+    ],
+    "origin": "Pine v6 \u00b7 TradingView"
+  },
+  {
+    "slug": "sure2-fib",
+    "name": "Sure2 Fib",
+    "kind": "Indicator",
+    "file": "sure2-fib.txt",
+    "lines": 246,
+    "summary": "Non-repainting auto-Fib retracement and execution signals. ATR-scaled pivots, 0.618/0.786 entries, ADX/volume/ATR regime filters and webhook JSON.",
+    "tags": [
+      "Fibonacci",
+      "Signals",
+      "Webhook",
+      "ADX",
+      "Non-repainting"
+    ],
+    "origin": "Pine v6 \u00b7 TradingView"
+  },
+  {
+    "slug": "phenlabs-mtf-ifvg",
+    "name": "PhenLabs MTF IFVGs",
+    "kind": "Indicator",
+    "file": "phenlabs-mtf-ifvg.txt",
+    "lines": 591,
+    "summary": "Multi-timeframe inverse fair value gaps with RVI momentum confirmation, ATR gap sizing and volatility-adaptive filters. Third-party (CC BY-NC-SA).",
+    "tags": [
+      "FVG",
+      "IFVG",
+      "MTF",
+      "RVI",
+      "Adaptive"
+    ],
+    "origin": "Pine v6 \u00b7 PhenLabs"
+  },
+  {
+    "slug": "auto-fib-signals",
+    "name": "Auto Fib + Signals",
+    "kind": "Indicator",
+    "file": "auto-fib-signals.txt",
+    "lines": 436,
+    "summary": "Optimized auto-Fib retracement with buy/sell signals, extension levels and configurable pivot depth/deviation.",
+    "tags": [
+      "Fibonacci",
+      "Signals",
+      "Pivots",
+      "Retracement"
+    ],
+    "origin": "Pine v6 \u00b7 TradingView"
+  },
+  {
+    "slug": "auto-fib-ranges",
+    "name": "Auto Fib Ranges",
+    "kind": "Indicator",
+    "file": "auto-fib-ranges.txt",
+    "lines": 436,
+    "summary": "Range-aware variant of the auto-Fib indicator. Same signal engine with left/right extension and range handling.",
+    "tags": [
+      "Fibonacci",
+      "Ranges",
+      "Signals"
+    ],
+    "origin": "Pine v6 \u00b7 TradingView"
+  },
+  {
+    "slug": "auto-fib-webhook",
+    "name": "Auto Fib Webhook",
+    "kind": "Indicator",
+    "file": "auto-fib-webhook.txt",
+    "lines": 319,
+    "summary": "Auto-Fib execution signals built for automation: pivot deviation, volume confirmation and webhook-ready alert payloads.",
+    "tags": [
+      "Fibonacci",
+      "Webhook",
+      "Automation",
+      "Volume"
+    ],
+    "origin": "Pine v6 \u00b7 TradingView"
+  },
+  {
+    "slug": "lesson5-demo",
+    "name": "Lesson 5 \u2014 Buy/Sell Logic",
+    "kind": "Indicator",
+    "file": "lesson5-demo.txt",
+    "lines": 31,
+    "summary": "Small teaching script: EMA 9/21 trend, RSI 14 momentum, MACD confirmation and a volume filter. Good reference for reading the other scripts.",
+    "tags": [
+      "EMA",
+      "RSI",
+      "MACD",
+      "Education"
+    ],
+    "origin": "Pine v6 \u00b7 Tutorial"
+  }
+]

@@ -1,0 +1,109 @@
+[
+  {
+    "id": "market",
+    "name": "Market Analyst",
+    "role": "Technical intelligence",
+    "status": "ready",
+    "desc": "RSI, MACD, triple EMA 9/20/50, SMA 200, Bollinger Bands, ATR and live order-book depth ratios across 1m to 1M.",
+    "tools": [
+      "klines",
+      "depth",
+      "indicators"
+    ]
+  },
+  {
+    "id": "quant",
+    "name": "Quant Analyst",
+    "role": "Risk & statistics",
+    "status": "ready",
+    "desc": "VaR 95/99, CVaR, Sharpe, Sortino, Hurst-exponent regime detection and Markowitz allocation.",
+    "tools": [
+      "numpy",
+      "var",
+      "hurst",
+      "sharpe"
+    ]
+  },
+  {
+    "id": "backtest",
+    "name": "Backtest Engine",
+    "role": "Strategy validation",
+    "status": "ready",
+    "desc": "Event-driven historical simulation with fee schedules, slippage, equity curves and six strategy architectures.",
+    "tools": [
+      "ohlcv",
+      "fees",
+      "slippage"
+    ]
+  },
+  {
+    "id": "risk",
+    "name": "Risk Guardian",
+    "role": "Pre-trade firewall",
+    "status": "armed",
+    "desc": "Blocks any order outside the hard limits: max position size, asset exposure cap, drawdown halt and slippage guard.",
+    "tools": [
+      "limits",
+      "kill-switch"
+    ]
+  },
+  {
+    "id": "exec",
+    "name": "Execution Agent",
+    "role": "Order dispatch",
+    "status": "simulation",
+    "desc": "Signed Spot, USD-M Futures and Binance Convert orders with volatility-scaled smart DCA. Disabled for real funds in this desk.",
+    "tools": [
+      "spot",
+      "futures",
+      "convert"
+    ]
+  },
+  {
+    "id": "subacct",
+    "name": "Sub-Account Router",
+    "role": "Capital isolation",
+    "status": "simulation",
+    "desc": "Isolated sub-account operations, permission health checks and zero-fee transfers between Spot and Futures wallets.",
+    "tools": [
+      "sub-account",
+      "transfer",
+      "permissions"
+    ]
+  },
+  {
+    "id": "news",
+    "name": "News Sentinel",
+    "role": "Threat radar",
+    "status": "ready",
+    "desc": "RSS ingestion, deduplication, relevance filtering and on-chain dump forensics for the assets you follow.",
+    "tools": [
+      "rss",
+      "dedupe",
+      "on-chain"
+    ]
+  },
+  {
+    "id": "square",
+    "name": "Square Creator",
+    "role": "Distribution",
+    "status": "ready",
+    "desc": "Turns a validated analysis into a Binance Square post. Never publishes without a manual review step.",
+    "tools": [
+      "square-api",
+      "draft"
+    ]
+  },
+  {
+    "id": "scout",
+    "name": "Token Scout",
+    "role": "Discovery",
+    "status": "ready",
+    "desc": "Screens liquid Binance pairs for momentum and unusual volume before they reach the analyst queue.",
+    "tools": [
+      "screener",
+      "volume",
+      "gainers"
+    ]
+  }
+]
