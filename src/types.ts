@@ -197,6 +197,10 @@ export interface BacktestTrade {
   exit: number
   qty: number
   pnl: number
+  /** Fee charged on entry notional, included in `pnl`. */
+  entryFee?: number
+  /** Fee charged on exit notional, included in `pnl`. */
+  exitFee?: number
   r: number
   entryTime: number
   exitTime: number

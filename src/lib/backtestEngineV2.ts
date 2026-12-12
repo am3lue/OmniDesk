@@ -40,6 +40,8 @@ export interface WalkForwardWindow {
 
 export interface Signal {
   action: 'buy' | 'sell' | 'close_long' | 'close_short' | 'none'
+  /** Bar that produced the signal. Execution fills on the next bar's open. */
+  barIndex: number
   price?: number
   stop?: number
   tp?: number
@@ -244,6 +246,7 @@ export class PineScriptExecutor {
         if (crossUp) {
           signals.push({
             action: 'buy',
+            barIndex: i,
             price: closes[i],
             stop: closes[i] - atr14[i] * 2,
             tp: closes[i] + atr14[i] * 4,
@@ -253,6 +256,7 @@ export class PineScriptExecutor {
         } else if (crossDown) {
           signals.push({
             action: 'sell',
+            barIndex: i,
             price: closes[i],
             stop: closes[i] + atr14[i] * 2,
             tp: closes[i] - atr14[i] * 4,
@@ -267,6 +271,7 @@ export class PineScriptExecutor {
         if (rsi14[i] < 30 && (i === 0 || rsi14[i-1] >= 30)) {
           signals.push({
             action: 'buy',
+            barIndex: i,
             price: closes[i],
             stop: closes[i] - atr14[i] * 1.5,
             tp: closes[i] + atr14[i] * 3,
@@ -276,6 +281,7 @@ export class PineScriptExecutor {
         } else if (rsi14[i] > 70 && (i === 0 || rsi14[i-1] <= 70)) {
           signals.push({
             action: 'sell',
+            barIndex: i,
             price: closes[i],
             stop: closes[i] + atr14[i] * 1.5,
             tp: closes[i] - atr14[i] * 3,
@@ -340,6 +346,7 @@ export class StrategyGraphExecutor {
             
             signals.push({
               action: block.id === 'entry_long' ? 'buy' : block.id === 'entry_short' ? 'sell' : 'close_long',
+              barIndex: i,
               price: candles[i].c,
               stop: sl,
               tp,
@@ -493,64 +500,129 @@ function calculatePositionSize(
   return Math.min(qty, maxNotional / entry)
 }
 
-export async function runBacktest(config: BacktestConfig): Promise<BacktestResult> {
-  const candles = await fetchKlines(config.symbol, config.timeframe, 2000, 'auto')
-  const filtered = candles.filter(c => c.t >= config.startDate && c.t <= config.endDate)
-  if (filtered.length < 100) throw new Error('Insufficient data for backtest')
-
-  let equity = config.initialEquity
-  let position: { side: 'long' | 'short'; entry: number; qty: number; stop: number; tp?: number; entryTime: number } | null = null
-  const trades: BacktestTrade[] = []
-  const equityCurve: [number, number][] = [[filtered[0].t, config.initialEquity]]
-  const monthlyReturns: Record<string, number> = {}
-  let monthStartEquity = config.initialEquity
-  let currentMonth = new Date(filtered[0].t).getMonth()
-
-  // Initialize strategy executor
-  let pineExecutor: PineScriptExecutor | null = null
-  let strategyExecutor: StrategyGraphExecutor | null = null
-
+function generateSignals(config: BacktestConfig, candles: Candle[]): Signal[] {
   if (config.strategy === 'PINE' && config.pineScript) {
-    pineExecutor = new PineScriptExecutor(config.pineScript)
-  } else if (config.strategy === 'STRATEGY_BUILDER' && config.strategyGraph) {
-    const validation = validateGraph(config.strategyGraph)
-    if (!validation.valid) throw new Error(`Invalid strategy: ${validation.errors.join(', ')}`)
-    strategyExecutor = new StrategyGraphExecutor(config.strategyGraph)
+    return new PineScriptExecutor(config.pineScript).execute(candles)
   }
 
-  // Generate all signals upfront
-  let allSignals: Signal[] = []
-  if (pineExecutor) {
-    allSignals = pineExecutor.execute(filtered)
-  } else if (strategyExecutor) {
-    allSignals = strategyExecutor.execute(filtered, config.initialEquity)
-  } else if (config.strategy !== 'PINE' && config.strategy !== 'STRATEGY_BUILDER') {
-    // Use existing SMC analysis for built-in strategies
-    for (let i = 50; i < filtered.length; i++) {
-      const lookback = filtered.slice(Math.max(0, i - 500), i + 1)
-      const analysis = analyzeSymbol(config.symbol, config.timeframe, lookback, filtered[i].c)
-      for (const setup of analysis.setups) {
-        if (setup.confidence >= 0.65 && setup.riskReward >= 1.5) {
-          allSignals.push({
-            action: setup.direction === 'long' ? 'buy' : 'sell',
-            price: setup.entryPrice,
-            stop: setup.stopLoss,
-            tp: setup.targets[0],
-            reason: `${setup.type}: ${setup.confluence.join(', ')}`,
-            strength: setup.confidence
-          })
-        }
+  if (config.strategy === 'STRATEGY_BUILDER' && config.strategyGraph) {
+    const validation = validateGraph(config.strategyGraph)
+    if (!validation.valid) throw new Error(`Invalid strategy: ${validation.errors.join(', ')}`)
+    return new StrategyGraphExecutor(config.strategyGraph).execute(candles, config.initialEquity)
+  }
+
+  const signals: Signal[] = []
+  for (let i = 50; i < candles.length; i++) {
+    const lookback = candles.slice(Math.max(0, i - 500), i + 1)
+    const analysis = analyzeSymbol(config.symbol, config.timeframe, lookback, candles[i].c)
+    for (const setup of analysis.setups) {
+      if (setup.confidence >= 0.65 && setup.riskReward >= 1.5) {
+        signals.push({
+          action: setup.direction === 'long' ? 'buy' : 'sell',
+          barIndex: i,
+          price: setup.entryPrice,
+          stop: setup.stopLoss,
+          tp: setup.targets[0],
+          reason: `${setup.type}: ${setup.confluence.join(', ')}`,
+          strength: setup.confidence,
+        })
       }
     }
   }
+  return signals
+}
 
-  // Group signals by bar index
-  const signalsByIndex = new Map<number, Signal[]>()
-  // For simplicity, we'll match signals to nearest bar
-  // In practice, you'd want more sophisticated matching
+interface OpenPosition {
+  side: 'long' | 'short'
+  entry: number
+  qty: number
+  stop: number
+  tp?: number
+  entryTime: number
+  entryBar: number
+  entryFee: number
+}
 
-  for (let i = 50; i < filtered.length; i++) {
-    const c = filtered[i]
+/**
+ * Pure execution engine: no network access. Signals must carry the bar that
+ * produced them and are only executable on the following bar's open.
+ */
+export function simulateBacktest(
+  config: BacktestConfig,
+  candles: Candle[],
+  providedSignals?: Signal[],
+): BacktestResult {
+  if (candles.length < 100) throw new Error('Insufficient data for backtest')
+
+  let equity = config.initialEquity
+  let position: OpenPosition | null = null
+  const trades: BacktestTrade[] = []
+  const equityCurve: [number, number][] = [[candles[0].t, config.initialEquity]]
+  const monthlyReturns: Record<string, number> = {}
+  let monthStartEquity = config.initialEquity
+  let currentMonth = new Date(candles[0].t).getMonth()
+
+  const allSignals = providedSignals ?? generateSignals(config, candles)
+
+  // Tie every signal to the bar that produced it. A signal on the final bar
+  // has no next open and is discarded rather than matched to a past bar.
+  const signalsByBar = new Map<number, Signal[]>()
+  for (const signal of allSignals) {
+    if (signal.action !== 'buy' && signal.action !== 'sell') continue
+    if (!Number.isInteger(signal.barIndex) || signal.barIndex < 0 || signal.barIndex >= candles.length - 1) continue
+    const bucket = signalsByBar.get(signal.barIndex) ?? []
+    bucket.push(signal)
+    signalsByBar.set(signal.barIndex, bucket)
+  }
+
+  const findExit = (pos: OpenPosition, c: Candle): { price: number; reason: BacktestTrade['exitReason'] } | null => {
+    if (pos.side === 'long') {
+      if (c.l <= pos.stop) return { price: pos.stop, reason: 'stop' }
+      if (pos.tp !== undefined && c.h >= pos.tp) return { price: pos.tp, reason: 'target' }
+    } else {
+      if (c.h >= pos.stop) return { price: pos.stop, reason: 'stop' }
+      if (pos.tp !== undefined && c.l <= pos.tp) return { price: pos.tp, reason: 'target' }
+    }
+    return null
+  }
+
+  const closePosition = (
+    exitPrice: number,
+    exitBar: number,
+    exitTime: number,
+    exitReason: BacktestTrade['exitReason'],
+  ) => {
+    if (!position) return
+    const direction = position.side === 'long' ? 1 : -1
+    const grossPnl = (exitPrice - position.entry) * position.qty * direction
+    const exitFee = (exitPrice * position.qty * config.feeBps) / 10000
+    // Both sides of the round trip belong to the trade's PnL. The entry fee
+    // was already debited from equity at fill time, so only the exit leg is
+    // applied here.
+    const netPnl = grossPnl - position.entryFee - exitFee
+    equity += grossPnl - exitFee
+
+    const riskAmount = Math.abs(position.entry - position.stop) * position.qty
+    trades.push({
+      side: direction,
+      entryBar: position.entryBar,
+      exitBar,
+      entry: position.entry,
+      exit: exitPrice,
+      qty: position.qty,
+      pnl: netPnl,
+      entryFee: position.entryFee,
+      exitFee,
+      r: riskAmount > 0 ? netPnl / riskAmount : 0,
+      entryTime: position.entryTime,
+      exitTime,
+      exitReason,
+    })
+    position = null
+  }
+
+  for (let i = 1; i < candles.length; i++) {
+    const c = candles[i]
     const date = new Date(c.t)
     const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 
@@ -560,68 +632,71 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
       currentMonth = date.getMonth()
     }
 
-    // Handle position management
+    // Manage a position opened on an earlier bar. A signal that was pending
+    // while it was open is discarded: the open of this bar happened before
+    // the exit, so the entry could not have been filled at that price.
+    const hadPosition = position !== null
     if (position) {
-      let exitPrice: number | null = null
-      let exitReason: BacktestTrade['exitReason'] = 'signal'
+      const exit = findExit(position, c)
+      if (exit) closePosition(exit.price, i, c.t, exit.reason)
+    }
 
-      if (position.side === 'long') {
-        if (c.l <= position.stop) exitPrice = position.stop
-        else if (position.tp && c.h >= position.tp) exitPrice = position.tp
-      } else {
-        if (c.h >= position.stop) exitPrice = position.stop
-        else if (position.tp && c.l <= position.tp) exitPrice = position.tp
-      }
+    // Fill signals from the previous bar at this bar's open. No price
+    // matching, so a later signal can never reach back into an earlier bar.
+    if (!position && !hadPosition) {
+      const pending = signalsByBar.get(i - 1)
+      if (pending && pending.length) {
+        const signal = pending.reduce((best, s) => (s.strength > best.strength ? s : best))
+        const side = signal.action === 'buy' ? 'long' : 'short'
+        const entryOpen = c.o
+        const fallbackStop = side === 'long' ? entryOpen * 0.98 : entryOpen * 1.02
+        const fallbackTp = side === 'long' ? entryOpen * 1.04 : entryOpen * 0.96
+        const stop = signal.stop ?? fallbackStop
+        const tp = signal.tp ?? fallbackTp
+        const gappedThroughStop = side === 'long' ? entryOpen <= stop : entryOpen >= stop
+        const gappedThroughTarget = side === 'long' ? entryOpen >= tp : entryOpen <= tp
 
-      // Check for opposing signals
-      // ... (similar to existing logic)
-
-      if (exitPrice) {
-        const pnl = (exitPrice - position.entry) * position.qty * (position.side === 'long' ? 1 : -1)
-        const fee = (exitPrice * position.qty * config.feeBps) / 10000
-        const netPnl = pnl - fee
-
-        equity += netPnl
-
-        trades.push({
-          side: position.side === 'long' ? 1 : -1,
-          entryBar: 0,
-          exitBar: i,
-          entry: position.entry,
-          exit: exitPrice,
-          qty: position.qty,
-          pnl: netPnl,
-          r: position.stop ? Math.abs(netPnl) / Math.abs(position.entry - position.stop) * position.qty : 0,
-          entryTime: position.entryTime,
-          exitTime: c.t,
-          exitReason
-        })
-
-        position = null
+        if (!gappedThroughStop && !gappedThroughTarget) {
+          const qty = calculatePositionSize(
+            equity,
+            config.riskPerTrade,
+            entryOpen,
+            stop,
+            config.leverage,
+            config.maxPositionPct,
+          )
+          if (qty > 0) {
+            const { fillPrice } = simulateFill(
+              entryOpen,
+              side,
+              config.slippageBps,
+              config.feeBps,
+              qty * entryOpen,
+            )
+            // Fees are charged on the executed notional, not the pre-slippage
+            // reference price.
+            const fee = (fillPrice * qty * config.feeBps) / 10_000
+            equity -= fee
+            position = {
+              side,
+              entry: fillPrice,
+              qty,
+              stop,
+              tp,
+              entryTime: c.t,
+              entryBar: i,
+              entryFee: fee,
+            }
+          }
+        }
       }
     }
 
-    // Check for new entry signals
-    if (!position && allSignals.length > 0) {
-      // Find signal for this bar (simplified matching)
-      const signal = allSignals.find(s => 
-        // Match signal price to current bar (within 0.1%)
-        Math.abs(s.price! - c.c) / c.c < 0.001
-      )
-      
-      if (signal && (signal.action === 'buy' || signal.action === 'sell')) {
-        const side = signal.action === 'buy' ? 'long' : 'short'
-        const entry = signal.price || c.c
-        const stop = signal.stop || (side === 'long' ? entry * 0.98 : entry * 1.02)
-        const tp = signal.tp || (side === 'long' ? entry * 1.04 : entry * 0.96)
-        
-        const qty = calculatePositionSize(equity, config.riskPerTrade, entry, stop, config.leverage, config.maxPositionPct)
-        if (qty > 0) {
-          const { fillPrice, fee } = simulateFill(entry, side, config.slippageBps, config.feeBps, qty * entry)
-          equity -= fee
-          position = { side, entry: fillPrice, qty, stop, tp, entryTime: c.t }
-        }
-      }
+    // A position filled at this bar's open can still be stopped or targeted
+    // inside the same bar.
+    if (position) {
+      const exit = findExit(position, c)
+      if (exit) closePosition(exit.price, i, c.t, exit.reason)
     }
 
     const unrealized = position
@@ -630,27 +705,16 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
     equityCurve.push([c.t, equity + unrealized])
   }
 
+  // Close any open position at the final close.
   if (position) {
-    const lastCandle = filtered[filtered.length - 1]
-    const pnl = (lastCandle.c - position.entry) * position.qty * (position.side === 'long' ? 1 : -1)
-    const fee = (lastCandle.c * position.qty * config.feeBps) / 10000
-    equity += pnl - fee
-    trades.push({
-      side: position.side === 'long' ? 1 : -1,
-      entryBar: 0,
-      exitBar: filtered.length - 1,
-      entry: position.entry,
-      exit: lastCandle.c,
-      qty: position.qty,
-      pnl: pnl - fee,
-      r: Math.abs(pnl) / Math.abs(position.entry - position.stop) * position.qty,
-      entryTime: position.entryTime,
-      exitTime: lastCandle.t,
-      exitReason: 'eod'
-    })
+    const lastCandle = candles[candles.length - 1]
+    closePosition(lastCandle.c, candles.length - 1, lastCandle.t, 'eod')
+    // Replace the mark-to-market point with the realized equity after the
+    // exit fee so the curve ends exactly at finalEquity.
+    equityCurve[equityCurve.length - 1][1] = equity
   }
 
-  const date = new Date(filtered[filtered.length - 1].t)
+  const date = new Date(candles[candles.length - 1].t)
   const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
   monthlyReturns[monthKey] = ((equity - monthStartEquity) / monthStartEquity) * 100
 
@@ -669,7 +733,7 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
     drawdownCurve.push([t, dd])
   }
 
-  const rValues = trades.map(t => t.r).filter(r => r > 0)
+  const rValues = trades.map(t => t.r).filter(r => Number.isFinite(r))
   const avgWin = wins > 0 ? trades.filter(t => t.pnl > 0).reduce((s, t) => s + t.pnl, 0) / wins : 0
   const avgLoss = losses > 0 ? Math.abs(trades.filter(t => t.pnl <= 0).reduce((s, t) => s + t.pnl, 0) / losses) : 0
 
@@ -691,14 +755,20 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
       worstR: rValues.length ? Math.min(...rValues) : 0,
       longPnl: trades.filter(t => t.side === 1).reduce((s, t) => s + t.pnl, 0),
       shortPnl: trades.filter(t => t.side === -1).reduce((s, t) => s + t.pnl, 0),
-      finalEquity: equity
+      finalEquity: equity,
     },
     trades,
     equityCurve,
     monthlyReturns,
     drawdownCurve,
-    analysis: []
+    analysis: [],
   }
+}
+
+export async function runBacktest(config: BacktestConfig): Promise<BacktestResult> {
+  const candles = await fetchKlines(config.symbol, config.timeframe, 2000, 'auto')
+  const filtered = candles.filter(c => c.t >= config.startDate && c.t <= config.endDate)
+  return simulateBacktest(config, filtered)
 }
 
 export async function runWalkForward(
