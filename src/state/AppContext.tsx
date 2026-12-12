@@ -12,6 +12,7 @@ import type {
   AccountMetrics,
   AppSettings,
   Candle,
+  Notification,
   OrderType,
   PaperAccount,
   Quote,
@@ -54,6 +55,7 @@ import {
 } from '../lib/automation'
 import { SYMBOLS } from '../lib/format'
 import demoSignalData from '../data/signals.json'
+import { addNotification } from './NotificationContext'
 
 const DEMO_SIGNALS = demoSignalData.items as unknown as SignalItem[]
 
@@ -109,6 +111,7 @@ interface AppContextValue {
   rejectProposal: (id: string) => void
   clearAutoEvents: () => void
   resetAutomation: () => void
+  notify: (type: string, title: string, message: string, options?: { priority?: string; channels?: ('inapp' | 'push' | 'email')[]; persistent?: boolean; actionUrl?: string; actionLabel?: string }) => void
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
@@ -831,6 +834,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [toast],
   )
 
+  // Notification helper for autopilot and other features
+  const notify = useCallback((
+    type: string,
+    title: string,
+    message: string,
+    options: { priority?: string; channels?: ('inapp' | 'push' | 'email')[]; persistent?: boolean; actionUrl?: string; actionLabel?: string } = {}
+  ) => {
+    const notification: Omit<Notification, 'id' | 'timestamp' | 'read' | 'archived'> = {
+      type: type as Notification['type'],
+      priority: (options.priority as Notification['priority']) || 'normal',
+      title,
+      message,
+      persistent: options.persistent || false,
+      channels: options.channels || ['inapp'],
+      actionUrl: options.actionUrl,
+      actionLabel: options.actionLabel,
+    }
+    addNotification(notification)
+  }, [addNotification])
+
   const activeAccount = useMemo(
     () => accounts.find((a) => a.id === activeId) ?? accounts[0] ?? null,
     [accounts, activeId],
@@ -879,6 +902,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     rejectProposal,
     clearAutoEvents,
     resetAutomation,
+    notify,
   }
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

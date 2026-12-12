@@ -42,6 +42,15 @@ export default function AreaChart({
     min -= pad
     max += pad
   }
+  // Near-flat series (e.g. a two-point equity curve) get amplified into a
+  // misleading cliff by a tiny auto-scaled range. Give the domain a floor
+  // relative to the price level so small moves read as small moves.
+  const mid = (min + max) / 2
+  const domainFloor = Math.max(Math.abs(mid) * 0.004, 1e-9)
+  if (max - min < domainFloor) {
+    min = mid - domainFloor / 2
+    max = mid + domainFloor / 2
+  }
   const span = max - min || 1
   const x = (i: number) => padL + (i / (data.length - 1)) * (W - padL - padR)
   const y = (v: number) => padT + (1 - (v - min) / span) * (H - padT - padB)

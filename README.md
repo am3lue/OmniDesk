@@ -50,7 +50,7 @@ Requirements: Node 20+ (developed on Node 22/26) and a modern browser.
 - **Strategy Builder** — visual block-based strategy designer (25 block types)
 - **Backtest Lab** — walk-forward analysis, Monte Carlo simulation, Pine script & Strategy Builder backtesting
 - **Autopilot** — dual-channel (signal parser + agent model) with auto-fill/review modes
-- **Auth** — multi-user email/password with cloud sync via Turso
+- **Auth** — local demo profile; the shipped app auto-enters a local workspace so the paper engine is immediately usable
 
 ## Paper engine
 
@@ -63,36 +63,27 @@ Requirements: Node 20+ (developed on Node 22/26) and a modern browser.
 
 Nothing in the paper engine is wired to an exchange. There is no API-key input anywhere in the app.
 
-## Multi-User & Cloud Sync
+## Optional cloud API
 
-- **Email/password auth** with PBKDF2 (100k iterations) + JWT in HttpOnly Secure cookie
-- **Turso (libSQL) backend** — users, api_keys, trades, strategies, backtests, audit_log
-- **Cloud sync** — all data synced to Turso per user
-- **Edge Function proxies** — secrets never in client bundle (Vercel Edge Functions)
-- **Encrypted API keys** — AES-GCM via Web Crypto API (keys never leave browser unencrypted)
+The deployed app is **local-first**: accounts, positions, fills, signals and preferences live in your browser, and no server is required. The `api_backup/` folder contains an older, optional Turso/libSQL API (auth, trades, strategies, backtests) that is **not** deployed by this Vite build. It is kept as a reference, not as a security boundary.
+
+If you decide to deploy that API yourself:
+
+- Treat every value in `.env` as compromised if it was ever committed. Rotate the Turso token and `SESSION_SECRET` before deploying.
+- Do not describe the app as multi-user or as encrypting API keys unless that API is actually deployed and audited.
+- Keep withdrawal permissions disabled on any exchange key you configure outside this app.
 
 ## Deploy to Vercel (Free Tier)
 
 ```bash
 # 1. Push to GitHub
-git init && git add . && git commit -m "OmniDesk multi-user" && git push -u origin main
+git init && git add . && git commit -m "OmniDesk local-first paper desk" && git push -u origin main
 
-# 2. Create Turso DB
-chmod +x setup-turso-secure.sh && ./setup-turso-secure.sh
-
-# 3. Deploy to Vercel
+# 2. Deploy the static Vite build
 vercel --prod
 ```
 
-**Vercel Environment Variables** (add in dashboard):
-| Variable | Value |
-|----------|-------|
-| `TURSO_URL` | `libsql://your-db.turso.io` |
-| `TURSO_AUTH_TOKEN` | from `turso db tokens create` |
-| `SESSION_SECRET` | `openssl rand -base64 32` |
-| `NEXT_PUBLIC_APP_URL` | `https://your-app.vercel.app` |
-
-**Vercel Free Tier Limits:** 100 GB bandwidth/mo, 100 GB-hours compute — well within limits for trading app.
+The frontend needs no environment variables. The optional API in `api_backup/` is not part of the default deployment; if you deploy it separately, set its Turso and session variables in the Vercel dashboard and never commit them.
 
 ## Data provenance
 
@@ -105,10 +96,9 @@ vercel --prod
 
 ## Security
 
-`BNB-OmniPilot/.env` currently contains real-looking mainnet Binance API credentials and an OpenRouter key, even though the project is in `EXECUTION_MODE=SIMULATION`.
-
-- OmniDesk never reads that file and contains no secrets.
-- If those credentials are still active, rotate them and keep withdrawal permissions disabled.
+- OmniDesk itself contains no exchange credentials and never asks for an API key.
+- Never commit `.env` files. `.env` and local SQLite/session artifacts are ignored by git, but any value that was ever tracked should be rotated.
+- If you keep source projects with live keys on the same machine, rotate those keys and keep withdrawal permissions disabled. OmniDesk does not read them.
 - `OpenScalp` is read-only by design: its `ITradingTerminal` exposes subscriptions and ticket info, not order entry.
 - All order routing in OmniDesk is a local simulator.
 

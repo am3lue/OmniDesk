@@ -214,3 +214,75 @@ export interface BacktestData {
   equity: [number, number][]
   trades: BacktestTrade[]
 }
+
+export type NotificationType = 
+  | 'signal' 
+  | 'price_alert' 
+  | 'autopilot_execution' 
+  | 'autopilot_signal' 
+  | 'backtest_complete' 
+  | 'order_fill' 
+  | 'liquidation_warning' 
+  | 'daily_loss_limit' 
+  | 'system' 
+  | 'info'
+
+export type NotificationPriority = 'low' | 'normal' | 'high' | 'critical'
+
+export interface NotificationPreferences {
+  enabled: boolean
+  channels: {
+    inapp: boolean
+    push: boolean
+    email: boolean
+  }
+  types: Record<NotificationType, {
+    enabled: boolean
+    priority: NotificationPriority
+    channels: ('inapp' | 'push' | 'email')[]
+  }>
+  quietHours: {
+    enabled: boolean
+    start: string // HH:MM
+    end: string // HH:MM
+    timezone: string
+  }
+  sound: boolean
+  desktopPermission: NotificationPermission
+}
+
+export interface Notification {
+  id: string
+  type: NotificationType
+  priority: NotificationPriority
+  title: string
+  message: string
+  timestamp: number
+  read: boolean
+  archived: boolean
+  persistent?: boolean
+  channels: ('inapp' | 'push' | 'email')[]
+  actionUrl?: string
+  actionLabel?: string
+  metadata?: Record<string, unknown>
+}
+
+export const DEFAULT_PREFERENCES: NotificationPreferences = {
+  enabled: true,
+  channels: { inapp: true, push: true, email: false },
+  types: {
+    signal: { enabled: true, priority: 'high', channels: ['inapp', 'push'] },
+    price_alert: { enabled: true, priority: 'high', channels: ['inapp', 'push'] },
+    autopilot_execution: { enabled: true, priority: 'high', channels: ['inapp', 'push'] },
+    autopilot_signal: { enabled: true, priority: 'normal', channels: ['inapp'] },
+    backtest_complete: { enabled: true, priority: 'normal', channels: ['inapp'] },
+    order_fill: { enabled: true, priority: 'high', channels: ['inapp', 'push'] },
+    liquidation_warning: { enabled: true, priority: 'critical', channels: ['inapp', 'push'] },
+    daily_loss_limit: { enabled: true, priority: 'critical', channels: ['inapp', 'push'] },
+    system: { enabled: true, priority: 'normal', channels: ['inapp'] },
+    info: { enabled: true, priority: 'low', channels: ['inapp'] },
+  },
+  quietHours: { enabled: false, start: '22:00', end: '08:00', timezone: 'UTC' },
+  sound: true,
+  desktopPermission: 'default',
+}

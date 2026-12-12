@@ -20,6 +20,7 @@ export interface ScanResult {
   timestamp: number
   analyses: MarketAnalysis[]
   topSetups: Setup[]
+  failures?: Array<{ symbol: string; timeframe: string; reason: string }>
   summary: {
     bullish: number
     bearish: number
@@ -60,36 +61,61 @@ export function saveScannerConfig(cfg: ScannerConfig) {
 
 export async function runFullScan(
   config: ScannerConfig,
-  source: 'auto' | 'live' | 'sim' = 'auto'
+  source: 'auto' | 'live' | 'sim' = 'auto',
+  onProgress?: (done: number, total: number) => void,
 ): Promise<ScanResult> {
   const analyses: MarketAnalysis[] = []
   const allSetups: Setup[] = []
+  const failures: Array<{ symbol: string; timeframe: string; reason: string }> = []
+  const tasks: Array<{ symbol: string; timeframe: string }> = []
 
   for (const symbol of config.symbols) {
-    for (const tf of config.timeframes) {
+    for (const tf of config.timeframes) tasks.push({ symbol, timeframe: tf })
+  }
+
+  let done = 0
+  let cursor = 0
+  const total = tasks.length
+  onProgress?.(0, total)
+
+  // Fetch in parallel with a small worker pool. The previous implementation
+  // awaited 24 requests one by one, which could take minutes when Binance is
+  // unreachable and made the scanner look frozen.
+  const worker = async () => {
+    while (cursor < tasks.length) {
+      const task = tasks[cursor++]
       try {
-        const candles = await fetchKlines(symbol, tf, 500, source)
-        if (candles.length < 50) continue
+        const candles = await fetchKlines(task.symbol, task.timeframe, 500, source)
+        if (candles.length < 50) {
+          failures.push({ ...task, reason: 'Not enough candles' })
+        } else {
+          const currentPrice = candles[candles.length - 1].c
+          const analysis = analyzeSymbol(task.symbol, task.timeframe, candles, currentPrice)
+          analyses.push(analysis)
 
-        const currentPrice = candles[candles.length - 1].c
-        const analysis = analyzeSymbol(symbol, tf, candles, currentPrice)
-        analyses.push(analysis)
-
-        const filtered = analysis.setups.filter(s =>
-          s.confidence >= config.minConfidence &&
-          s.riskReward >= config.minRR &&
-          (!config.onlyDiscountPremium || (
-            (s.direction === 'long' && analysis.premiumDiscount.currentZone === 'discount') ||
-            (s.direction === 'short' && analysis.premiumDiscount.currentZone === 'premium')
-          )) &&
-          (!config.requireDisplacement || s.confluence.some(c => c.includes('Displacement')))
-        )
-        allSetups.push(...filtered)
-      } catch (e) {
-        console.warn(`Scan failed for ${symbol} ${tf}:`, e)
+          const filtered = analysis.setups.filter(s =>
+            s.confidence >= config.minConfidence &&
+            s.riskReward >= config.minRR &&
+            (!config.onlyDiscountPremium || (
+              (s.direction === 'long' && analysis.premiumDiscount.currentZone === 'discount') ||
+              (s.direction === 'short' && analysis.premiumDiscount.currentZone === 'premium')
+            )) &&
+            (!config.requireDisplacement || s.confluence.some(c => c.includes('Displacement')))
+          )
+          allSetups.push(...filtered)
+        }
+      } catch (e: any) {
+        failures.push({ ...task, reason: e?.message ?? 'Request failed' })
+      } finally {
+        done += 1
+        onProgress?.(done, total)
       }
     }
   }
+
+  await Promise.all(Array.from({ length: Math.min(6, Math.max(1, tasks.length)) }, worker))
+
+  analyses.sort((a, b) => `${a.symbol}${a.timeframe}`.localeCompare(`${b.symbol}${b.timeframe}`))
 
   const longs = allSetups.filter(s => s.direction === 'long').sort((a, b) => b.confidence - a.confidence)
   const shorts = allSetups.filter(s => s.direction === 'short').sort((a, b) => b.confidence - a.confidence)
@@ -98,6 +124,7 @@ export async function runFullScan(
     timestamp: Date.now(),
     analyses,
     topSetups: [...longs.slice(0, 3), ...shorts.slice(0, 3)].sort((a, b) => b.confidence - a.confidence),
+    failures,
     summary: {
       bullish: analyses.filter(a => a.bias === 'bullish').length,
       bearish: analyses.filter(a => a.bias === 'bearish').length,

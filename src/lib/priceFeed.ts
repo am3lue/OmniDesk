@@ -171,13 +171,51 @@ const INTERVAL_MS: Record<string, number> = {
   '1d': 86_400_000,
 }
 
+// Klines change slowly relative to a scan. Cache live responses briefly so the
+// scanner, desk and backtest tabs do not refetch the same candles over and over.
+const KLINE_TTL_MS: Record<string, number> = {
+  '1m': 20_000,
+  '5m': 40_000,
+  '15m': 60_000,
+  '30m': 90_000,
+  '1h': 120_000,
+  '4h': 300_000,
+  '1d': 600_000,
+}
+
+const klineCache = new Map<string, { at: number; data: Candle[] }>()
+const klineInflight = new Map<string, Promise<Candle[]>>()
+let feedDownUntil = 0
+
+export function clearKlineCache() {
+  klineCache.clear()
+  klineInflight.clear()
+  feedDownUntil = 0
+}
+
 export async function fetchKlines(
   symbol: string,
   interval = '1h',
   limit = 168,
   source: DataSource = 'auto',
 ): Promise<Candle[]> {
-  if (source !== 'sim') {
+  if (source === 'sim') return syntheticCandles(symbol, limit, INTERVAL_MS[interval] ?? 3_600_000)
+
+  // If a recent request failed (geo-block, offline, timeout), stop paying the
+  // 4.5s timeout for every symbol in a scan. Re-probe the feed after a minute.
+  if (Date.now() < feedDownUntil) {
+    return syntheticCandles(symbol, limit, INTERVAL_MS[interval] ?? 3_600_000)
+  }
+
+  const key = `${symbol}:${interval}:${limit}`
+  const cached = klineCache.get(key)
+  const ttl = KLINE_TTL_MS[interval] ?? 120_000
+  if (cached && Date.now() - cached.at < ttl) return cached.data
+
+  const pending = klineInflight.get(key)
+  if (pending) return pending
+
+  const request = (async () => {
     try {
       const res = await fetch(
         `${BINANCE}/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
@@ -194,12 +232,20 @@ export async function fetchKlines(
         v: Number(r[5]),
       }))
       if (!candles.length) throw new Error('empty klines')
+      klineCache.set(key, { at: Date.now(), data: candles })
       return candles
     } catch {
-      /* fall through */
+      // Network failure (geo-block, offline, timeout) — fall back to the
+      // seeded random walk so the desk still renders a usable chart.
+      feedDownUntil = Date.now() + 60_000
+      return syntheticCandles(symbol, limit, INTERVAL_MS[interval] ?? 3_600_000)
+    } finally {
+      klineInflight.delete(key)
     }
-  }
-  return syntheticCandles(symbol, limit, INTERVAL_MS[interval] ?? 3_600_000)
+  })()
+
+  klineInflight.set(key, request)
+  return request
 }
 
 export interface DepthLevel {

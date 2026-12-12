@@ -74,17 +74,23 @@ export default function Scanner() {
   const [config, setConfig] = useState<ScannerConfig>(loadScannerConfig)
   const [result, setResult] = useState<ScanResult | null>(null)
   const [scanning, setScanning] = useState(false)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [lastScanTime, setLastScanTime] = useState<number | null>(null)
   const [expandedSymbols, setExpandedSymbols] = useState<Set<string>>(new Set())
   const [selectedSetup, setSelectedSetup] = useState<{ setup: any; analysis: any } | null>(null)
   const [configOpen, setConfigOpen] = useState(false)
   const [filter, setFilter] = useState('')
   const scanIntervalRef = useRef<number | null>(null)
+  const scanningRef = useRef(false)
 
   useEffect(() => {
     const saved = localStorage.getItem('omnidesk.lastscan.v1')
     if (saved) {
-      try { setResult(JSON.parse(saved)) } catch { }
+      try {
+        const parsed = JSON.parse(saved) as ScanResult
+        setResult(parsed)
+        setLastScanTime(parsed.timestamp)
+      } catch { }
     }
   }, [])
 
@@ -98,21 +104,31 @@ export default function Scanner() {
       if (scanIntervalRef.current) clearInterval(scanIntervalRef.current)
     }
     return () => { if (scanIntervalRef.current) clearInterval(scanIntervalRef.current) }
-  }, [config.enabled, config.intervalSec])
+  }, [config, settings.source])
 
   const runScan = async (manual = false) => {
-    if (scanning) return
+    if (scanningRef.current) return
+    scanningRef.current = true
     setScanning(true)
+    setProgress({ done: 0, total: Math.max(1, config.symbols.length * config.timeframes.length) })
     try {
-      const res = await runFullScan(config, settings.source)
+      const res = await runFullScan(config, settings.source, (done, total) => setProgress({ done, total }))
       setResult(res)
       setLastScanTime(Date.now())
       localStorage.setItem('omnidesk.lastscan.v1', JSON.stringify(res))
-      if (manual) toast('success', 'Scan complete', `${res.topSetups.length} high-confidence setups found`)
+      if (manual) {
+        toast(
+          'success',
+          'Scan complete',
+          `${res.topSetups.length} high-confidence setups across ${res.analyses.length} market reads`,
+        )
+      }
     } catch (e: any) {
       toast('error', 'Scan failed', e.message)
     } finally {
+      scanningRef.current = false
       setScanning(false)
+      window.setTimeout(() => setProgress(null), 900)
     }
   }
 
@@ -187,9 +203,21 @@ export default function Scanner() {
           <div className="stat"><span>Total Setups</span><strong>{result?.summary.totalSetups ?? 0}</strong></div>
           <div className="stat"><span>Qualified</span><strong className="up">{result?.topSetups.length ?? 0}</strong></div>
         </div>
+        {progress && (
+          <div className={`scan-progress${scanning ? ' running' : ''}`} aria-live="polite">
+            <div className="scan-progress-copy">
+              <span>{scanning ? 'Scanning markets…' : 'Scan complete'}</span>
+              <strong>{progress.done} / {progress.total}</strong>
+            </div>
+            <div className="scan-progress-track">
+              <i style={{ width: `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` }} />
+            </div>
+          </div>
+        )}
         {lastScanTime && (
           <div className="scanner-last-update">
             Last scan: {timeAgo(lastScanTime)} · {new Date(lastScanTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC' })} UTC
+            {result?.failures?.length ? ` · ${result.failures.length} market reads failed` : ' · all requested markets returned'}
           </div>
         )}
       </section>
@@ -211,7 +239,7 @@ export default function Scanner() {
             <div><span>Stop</span><strong className="down">{fmtPrice(topLong.stopLoss)}</strong></div>
             <div><span>TP1</span><strong className="up">{fmtPrice(topLong.targets[0])}</strong></div>
             <div><span>TP2</span><strong className="up">{fmtPrice(topLong.targets[1])}</strong></div>
-            <div><span>Confluence</span><span className="confluence-tags">{topLong.confluence.map(c => `<span class="tag">${c}</span>`).join('')}</span></div>
+            <div><span>Confluence</span><span className="confluence-tags">{topLong.confluence.map((c, i) => <span key={i} className="tag">{c}</span>)}</span></div>
           </div>
         </section>
       )}
@@ -233,7 +261,7 @@ export default function Scanner() {
             <div><span>Stop</span><strong className="up">{fmtPrice(topShort.stopLoss)}</strong></div>
             <div><span>TP1</span><strong className="down">{fmtPrice(topShort.targets[0])}</strong></div>
             <div><span>TP2</span><strong className="down">{fmtPrice(topShort.targets[1])}</strong></div>
-            <div><span>Confluence</span><span className="confluence-tags">{topShort.confluence.map(c => `<span class="tag">${c}</span>`).join('')}</span></div>
+            <div><span>Confluence</span><span className="confluence-tags">{topShort.confluence.map((c, i) => <span key={i} className="tag">{c}</span>)}</span></div>
           </div>
         </section>
       )}
@@ -242,7 +270,7 @@ export default function Scanner() {
         <div className="panel-head">
           <div><span className="eyebrow">All Markets</span><h3>Real-time SMC Analysis</h3></div>
           <div className="panel-actions">
-            <input className="search-box" placeholder="Filter symbols..." onChange={e => setFilter(e.target.value)} />
+            <input className="input search-input" placeholder="Filter symbols..." onChange={e => setFilter(e.target.value)} />
             <button className="btn ghost small" onClick={() => runScan(true)} disabled={scanning}>
               <RefreshCw size={13} className={scanning ? 'spin' : ''} /> {scanning ? 'Scanning…' : 'Refresh'}
             </button>
@@ -351,13 +379,21 @@ export default function Scanner() {
             })}
         </div>
 
-        {!result?.analyses.length && (
+        {!result?.analyses.length && !scanning && (
           <div className="empty-state panel">
             <Radio size={24} />
             <p>No scan data yet. Run a scan to analyze markets.</p>
             <button className="btn primary" onClick={() => runScan(true)} disabled={scanning}>
               <Play size={15} /> Run First Scan
             </button>
+          </div>
+        )}
+
+        {!result?.analyses.length && scanning && (
+          <div className="scan-skeleton">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div className="skel skel-row" key={i} />
+            ))}
           </div>
         )}
       </section>

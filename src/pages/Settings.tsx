@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import {
-  AlertTriangle,
   Database,
   Download,
   HardDrive,
@@ -205,23 +204,23 @@ export default function Settings() {
 
         <section className="panel">
           <div className="panel-head">
-            <div><span className="eyebrow">Security</span><h3>Source project keys</h3></div>
+            <div><span className="eyebrow">Security</span><h3>Data &amp; key handling</h3></div>
             <ShieldCheck size={17} className="panel-icon" />
           </div>
-          <div className="callout warn">
-            <AlertTriangle size={17} />
+          <div className="callout">
+            <ShieldCheck size={17} />
             <p>
-              <code>BNB-OmniPilot/.env</code> currently contains real-looking mainnet Binance
-              credentials even though the mode is SIMULATION. OmniDesk never reads that file, but
-              rotate those keys if they are not needed and keep withdrawal permissions disabled.
+              This workspace is local-first. Accounts, positions, fills, signals and preferences
+              live in your browser's storage. Nothing is uploaded to a server and no exchange key
+              is requested at any point.
             </p>
           </div>
           <div className="kv-list">
             <div><span>Exchange keys used by OmniDesk</span><strong>none</strong></div>
             <div><span>Telegram/WhatsApp sessions copied</span><strong>none</strong></div>
             <div><span>Order routing</span><strong>local simulator</strong></div>
-            <div><span>Network requests</span><strong>public Binance market data</strong></div>
-            <div><span>LLM provider (OmniPilot)</span><strong>Nemotron 3 Ultra (nvidia/nemotron-3-ultra)</strong></div>
+            <div><span>Network requests</span><strong>public Binance market data only</strong></div>
+            <div><span>Workspace storage</span><strong>browser localStorage</strong></div>
           </div>
         </section>
       </div>

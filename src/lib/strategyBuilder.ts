@@ -455,7 +455,16 @@ export function validateGraph(graph: StrategyGraph): { valid: boolean; errors: s
       if (!fromPort) errors.push(`Output port ${conn.fromPortId} not found on ${conn.fromBlockId}`)
       if (!toPort) errors.push(`Input port ${conn.toPortId} not found on ${conn.toBlockId}`)
       if (fromPort && toPort && fromPort.type !== toPort.type && fromPort.type !== 'any' && toPort.type !== 'any') {
-        errors.push(`Type mismatch: ${fromPort.type} -> ${toPort.type}`)
+        // Numeric ports are interchangeable, and a signal can drive a boolean
+        // logic input (truthy when the signal is active).
+        const numeric = (t: string) => t === 'number' || t === 'price'
+        const signalish = (t: string) => t === 'signal' || t === 'boolean'
+        const compatible =
+          (numeric(fromPort.type) && numeric(toPort.type)) ||
+          (signalish(fromPort.type) && signalish(toPort.type))
+        if (!compatible) {
+          errors.push(`Type mismatch: ${fromPort.type} -> ${toPort.type}`)
+        }
       }
     }
   }

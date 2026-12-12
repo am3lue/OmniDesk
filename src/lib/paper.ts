@@ -158,6 +158,18 @@ function openAt(
   const tpSlError = validateTpSl(input.side, entry, input.tp, input.sl)
   if (tpSlError) return { account, error: tpSlError }
 
+  // The per-trade risk setting must actually gate sizing when a stop is set.
+  if (input.sl && input.sl > 0 && account.riskPerTradePct > 0) {
+    const riskCash = Math.abs(entry - input.sl) * qty
+    const riskCap = equity * (account.riskPerTradePct / 100)
+    if (riskCash > riskCap + 0.01) {
+      return {
+        account,
+        error: `Risk guard: stop distance risks ${riskCash.toFixed(2)} USDT, above the ${account.riskPerTradePct}% per-trade cap (${riskCap.toFixed(2)} USDT). Reduce size or tighten the stop.`,
+      }
+    }
+  }
+
   const position: PaperPosition = {
     id: uid('pos'),
     symbol: input.symbol,

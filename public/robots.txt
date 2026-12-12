@@ -1,0 +1,34 @@
+# OmniDesk Robots.txt
+# Allows all crawlers to index the public pages
+
+User-agent: *
+Allow: /
+
+# Sitemap location
+Sitemap: https://omni-desk-six.vercel.app/sitemap.xml
+
+# Disallow private/admin paths
+Disallow: /api/
+Disallow: /api/*
+Disallow: /*.json$
+Disallow: /*.xml$
+Disallow: /*.txt$
+Disallow: /*.sql$
+Disallow: /*.sh$
+Disallow: /setup-*
+Disallow: /schema.sql
+Disallow: /DEPLOYMENT.md
+Disallow: /.env
+Disallow: /.env.*
+Disallow: /node_modules/
+Disallow: /.git/
+Disallow: /.github/
+Disallow: /dist/
+Disallow: /build/
+Disallow: /coverage/
+
+# Crawl-delay for polite crawling
+Crawl-delay: 10
+
+# Host
+Host: https://omni-desk-six.vercel.app

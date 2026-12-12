@@ -140,6 +140,7 @@ function findSwings(candles: Candle[], lookback = SWING_LOOKBACK, lookforward = 
 
 function detectDisplacement(candles: Candle[], startIdx: number, endIdx: number): boolean {
   if (endIdx - startIdx < 1) return false
+  if (startIdx < 0 || endIdx >= candles.length) return false
   let totalBody = 0
   let totalRange = 0
   const direction = candles[endIdx].c > candles[startIdx].c ? 'up' : 'down'
@@ -205,7 +206,7 @@ export function analyzeMarketStructure(candles: Candle[]): MarketStructure {
     }
   }
 
-  if (lastCHOCH && detectDisplacement(candles, lastCHOCH.index, Math.min(candles.length - 1, lastCHOCH.index + 5))) {
+  if (lastCHOCH && lastCHOCH.index >= 0 && lastCHOCH.index < candles.length - 1 && detectDisplacement(candles, lastCHOCH.index, Math.min(candles.length - 1, lastCHOCH.index + 5))) {
     lastMSS = lastCHOCH
   }
 
@@ -233,7 +234,8 @@ export function detectFVGs(candles: Candle[], atr: number): FVG[] {
     const upperQuad = bottom + size * 0.75
     const lowerQuad = bottom + size * 0.25
 
-    const displacement = detectDisplacement(candles, i - 2, i + 2)
+    // Check bounds before calling detectDisplacement
+    const displacement = (i + 2 < candles.length) ? detectDisplacement(candles, i - 2, i + 2) : false
 
     fvgs.push({
       id: `fvg_${i}_${Date.now()}`,

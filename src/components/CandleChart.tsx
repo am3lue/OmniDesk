@@ -88,7 +88,7 @@ export default function CandleChart({
           const top = y(Math.max(c.o, c.c))
           const bottom = y(Math.min(c.o, c.c))
           return (
-            <g key={c.t}>
+            <g key={`${c.t}-${i}`}>
               <line x1={cx} x2={cx} y1={y(c.h)} y2={y(c.l)} stroke={color} strokeWidth="1" opacity="0.85" />
               <rect
                 x={cx - bodyW / 2}

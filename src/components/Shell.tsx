@@ -2,13 +2,16 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   Activity,
   BarChart3,
+  Bell,
   Bot,
   Brain,
   ChevronRight,
   Code2,
+  Command,
   FileCode2,
   FlaskConical,
   LayoutDashboard,
+  LogOut,
   Menu,
   Radio,
   Search,
@@ -19,8 +22,11 @@ import {
   Zap,
 } from 'lucide-react'
 import { useApp } from '../state/AppContext'
+import { useAuth } from '../state/AuthContext'
+import { useNotifications } from '../state/NotificationContext'
 import { fmtPct, fmtPrice, symbolMeta } from '../lib/format'
 import ToastStack from './ToastStack'
+import CommandPalette from './CommandPalette'
 
 export type Route =
   | 'overview'
@@ -35,20 +41,22 @@ export type Route =
   | 'market'
   | 'agents'
   | 'settings'
+  | 'notifications'
 
-const NAV: { id: Route; label: string; hint: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'overview', label: 'Overview', hint: 'Desk at a glance', icon: LayoutDashboard },
-  { id: 'signals', label: 'Signal board', hint: 'WhatsApp · Telegram', icon: Radio },
-  { id: 'scanner', label: 'Market Scanner', hint: 'Real-time SMC analysis', icon: Search },
-  { id: 'strategies', label: 'Strategies', hint: 'Pine source library', icon: FileCode2 },
-  { id: 'strategy-builder', label: 'Strategy Builder', hint: 'Visual block-based design', icon: Code2 },
-  { id: 'backtest', label: 'Backtests', hint: 'MySure engine results', icon: FlaskConical },
-  { id: 'backtest-lab', label: 'Backtest Lab', hint: 'Walk-forward & Monte Carlo', icon: Brain },
-  { id: 'desk', label: 'Paper desk', hint: 'Accounts & execution', icon: Wallet },
-  { id: 'automation', label: 'Autopilot', hint: 'Signals & agents trade', icon: Zap },
-  { id: 'market', label: 'Market depth', hint: 'OpenScalp view', icon: BarChart3 },
-  { id: 'agents', label: 'AI agents', hint: 'OmniPilot console', icon: Bot },
-  { id: 'settings', label: 'Settings', hint: 'Data & workspace', icon: Settings2 },
+const NAV: { id: Route; label: string; hint: string; icon: typeof LayoutDashboard; group: string }[] = [
+  { id: 'overview', label: 'Overview', hint: 'Desk at a glance', icon: LayoutDashboard, group: 'Workspace' },
+  { id: 'desk', label: 'Paper desk', hint: 'Accounts & execution', icon: Wallet, group: 'Trade' },
+  { id: 'signals', label: 'Signal board', hint: 'WhatsApp · Telegram', icon: Radio, group: 'Trade' },
+  { id: 'market', label: 'Market depth', hint: 'OpenScalp view', icon: BarChart3, group: 'Trade' },
+  { id: 'scanner', label: 'Market Scanner', hint: 'Real-time SMC analysis', icon: Search, group: 'Research' },
+  { id: 'strategies', label: 'Strategies', hint: 'Pine source library', icon: FileCode2, group: 'Research' },
+  { id: 'strategy-builder', label: 'Strategy Builder', hint: 'Visual block design', icon: Code2, group: 'Research' },
+  { id: 'backtest', label: 'Backtests', hint: 'MySure engine results', icon: FlaskConical, group: 'Research' },
+  { id: 'backtest-lab', label: 'Backtest Lab', hint: 'Walk-forward & Monte Carlo', icon: Brain, group: 'Research' },
+  { id: 'automation', label: 'Autopilot', hint: 'Signals & agents trade', icon: Zap, group: 'Automate' },
+  { id: 'agents', label: 'AI agents', hint: 'OmniPilot console', icon: Bot, group: 'Automate' },
+  { id: 'settings', label: 'Settings', hint: 'Data & workspace', icon: Settings2, group: 'System' },
+  { id: 'notifications', label: 'Notifications', hint: 'Signals, alerts & system', icon: Bell, group: 'System' },
 ]
 
 const TITLES: Record<Route, { eyebrow: string; title: string }> = {
@@ -64,7 +72,16 @@ const TITLES: Record<Route, { eyebrow: string; title: string }> = {
   market: { eyebrow: 'Depth', title: 'Market microstructure' },
   agents: { eyebrow: 'Automation', title: 'Agent console' },
   settings: { eyebrow: 'Workspace', title: 'Settings' },
+  notifications: { eyebrow: 'Notifications', title: 'Notification Center' },
 }
+
+const MOBILE_TABS: Array<{ id: Route; label: string; icon: typeof LayoutDashboard }> = [
+  { id: 'overview', label: 'Home', icon: LayoutDashboard },
+  { id: 'signals', label: 'Signals', icon: Radio },
+  { id: 'desk', label: 'Desk', icon: Wallet },
+  { id: 'scanner', label: 'Scan', icon: Search },
+  { id: 'automation', label: 'Auto', icon: Zap },
+]
 
 export default function Shell({
   route,
@@ -76,7 +93,10 @@ export default function Shell({
   children: ReactNode
 }) {
   const { quotes, live, accounts, activeAccount, automation } = useApp()
+  const { user, logout } = useAuth()
+  const { unreadCount } = useNotifications()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const [clock, setClock] = useState(new Date())
 
   useEffect(() => {
@@ -85,6 +105,17 @@ export default function Shell({
   }, [])
 
   useEffect(() => setMenuOpen(false), [route])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPaletteOpen((v) => !v)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   const tickers = useMemo(
     () => ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT'].map((s) => ({ symbol: s, q: quotes[s] })),
@@ -99,10 +130,14 @@ export default function Shell({
     return sum + a.balance + positions
   }, 0)
 
+  let lastGroup = ''
+
   return (
     <div className={`app-shell${menuOpen ? ' menu-open' : ''}`}>
-      <aside className="sidebar">
-        <div className="brand" onClick={() => onNavigate('overview')} role="button" tabIndex={0}>
+      <a className="skip-link" href="#main-content">Skip to content</a>
+
+      <aside className="sidebar" aria-label="Primary navigation">
+        <div className="brand" onClick={() => onNavigate('overview')} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onNavigate('overview')}>
           <span className="brand-mark">
             <Activity size={19} strokeWidth={2.4} />
           </span>
@@ -115,23 +150,33 @@ export default function Shell({
           </button>
         </div>
 
-        <div className="sidebar-label">Workspace</div>
-        <nav className="nav">
+        <button className="sidebar-search" onClick={() => setPaletteOpen(true)}>
+          <Search size={14} />
+          <span>Search workspace</span>
+          <kbd>⌘K</kbd>
+        </button>
+
+        <nav className="nav" aria-label="Sections">
           {NAV.map((item) => {
             const Icon = item.icon
+            const showGroup = item.group !== lastGroup
+            lastGroup = item.group
             return (
-              <button
-                key={item.id}
-                className={`nav-item${route === item.id ? ' active' : ''}`}
-                onClick={() => onNavigate(item.id)}
-              >
-                <Icon size={17} strokeWidth={1.9} />
-                <span>
-                  <strong>{item.label}</strong>
-                  <small>{item.hint}</small>
-                </span>
-                <ChevronRight size={14} className="nav-arrow" />
-              </button>
+              <div key={item.id} className="nav-wrap">
+                {showGroup && <div className="sidebar-label">{item.group}</div>}
+                <button
+                  className={`nav-item${route === item.id ? ' active' : ''}`}
+                  onClick={() => onNavigate(item.id)}
+                  aria-current={route === item.id ? 'page' : undefined}
+                >
+                  <Icon size={17} strokeWidth={1.9} />
+                  <span>
+                    <strong>{item.label}</strong>
+                    <small>{item.hint}</small>
+                  </span>
+                  <ChevronRight size={14} className="nav-arrow" />
+                </button>
+              </div>
             )
           })}
         </nav>
@@ -145,9 +190,7 @@ export default function Shell({
           <p>Orders are simulated locally. No exchange key is ever used by this app.</p>
           <div className="sidebar-stat">
             <span>Total equity</span>
-            <strong>
-              ${totalEquity.toLocaleString('en-US', { maximumFractionDigits: 0 })}
-            </strong>
+            <strong>${totalEquity.toLocaleString('en-US', { maximumFractionDigits: 0 })}</strong>
           </div>
           <div className="sidebar-stat">
             <span>Active desk</span>
@@ -163,7 +206,7 @@ export default function Shell({
 
         <div className="sidebar-foot">
           <span>v1.0</span>
-          <span>local-first</span>
+          <span>{user ? 'demo · local-first' : 'local-first'}</span>
         </div>
       </aside>
 
@@ -179,7 +222,7 @@ export default function Shell({
             </div>
           </div>
 
-          <div className="ticker-strip">
+          <div className="ticker-strip" aria-label="Live market tickers">
             {tickers.map(({ symbol, q }) => {
               const meta = symbolMeta(symbol)
               return (
@@ -202,10 +245,31 @@ export default function Shell({
           </div>
 
           <div className="topbar-right">
-            <span className={`feed-chip ${live ? 'live' : 'sim'}`}>
+            <button
+              className="palette-trigger"
+              onClick={() => setPaletteOpen(true)}
+              title="Search workspace (⌘K)"
+              aria-label="Search workspace"
+            >
+              <Command size={14} />
+              <span>Search</span>
+              <kbd>⌘K</kbd>
+            </button>
+            <span className={`feed-chip ${live ? 'live' : 'sim'}`} title={live ? 'Streaming public Binance ticker data' : 'Live stream unavailable — simulated random walk'}>
               <i className="dot" />
-              {live ? 'Live public feed' : 'Simulated feed'}
+              <span className="feed-label">{live ? 'Live' : 'Sim'}</span>
             </span>
+            <button
+              className="icon-btn notification-bell"
+              onClick={() => onNavigate('notifications')}
+              title="Notifications"
+              aria-label={`Open notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
+            >
+              <Bell size={18} />
+              {unreadCount > 0 && (
+                <span className="notification-badge" aria-hidden="true">{unreadCount}</span>
+              )}
+            </button>
             <span className="clock">
               {clock.toLocaleTimeString('en-GB', {
                 hour: '2-digit',
@@ -215,16 +279,48 @@ export default function Shell({
               })}{' '}
               UTC
             </span>
+            {user && (
+              <button className="user-chip" onClick={() => { void logout(); onNavigate('overview') }} title="Sign out">
+                <span className="user-avatar">{user.email.slice(0, 1).toUpperCase()}</span>
+                <span className="user-copy">
+                  <strong>Demo</strong>
+                  <small>Local workspace</small>
+                </span>
+                <LogOut size={13} />
+              </button>
+            )}
           </div>
         </header>
 
-        <main className="page" key={route}>
+        <main className="page" id="main-content" key={route} tabIndex={-1}>
           {children}
         </main>
+
+        <nav className="mobile-tabbar" aria-label="Mobile navigation">
+          {MOBILE_TABS.map((tab) => {
+            const Icon = tab.icon
+            return (
+              <button
+                key={tab.id}
+                className={route === tab.id ? 'active' : ''}
+                onClick={() => onNavigate(tab.id)}
+                aria-current={route === tab.id ? 'page' : undefined}
+              >
+                <Icon size={19} strokeWidth={1.9} />
+                <span>{tab.label}</span>
+              </button>
+            )
+          })}
+          <button className={menuOpen ? 'active' : ''} onClick={() => setMenuOpen(true)}>
+            <Menu size={19} strokeWidth={1.9} />
+            <span>More</span>
+          </button>
+        </nav>
       </div>
 
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <ToastStack />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={onNavigate} />
     </div>
   )
 }

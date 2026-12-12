@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OmniDesk OG Image Generator</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      margin: 0; 
+      padding: 20px; 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f0f0f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .generator {
+      background: white;
+      padding: 30px;
+      border-radius: 16px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.1);
+      max-width: 1240px;
+      width: 100%;
+    }
+    h1 { 
+      color: #080a0c; 
+      margin-bottom: 20px; 
+      font-size: 1.5rem;
+    }
+    .preview-container {
+      border: 2px dashed #ddd;
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+    #ogCanvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+    .controls {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .btn {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-primary {
+      background: #c8ff5e;
+      color: #080a0c;
+    }
+    .btn-primary:hover {
+      background: #b0e84a;
+      transform: translateY(-1px);
+    }
+    .btn-secondary {
+      background: #f0f0f0;
+      color: #333;
+    }
+    .btn-secondary:hover {
+      background: #e0e0e0;
+    }
+    .info {
+      color: #666;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <div class="generator">
+    <h1>OmniDesk OG Image Generator</h1>
+    <div class="preview-container">
+      <canvas id="ogCanvas" width="1200" height="630"></canvas>
+    </div>
+    <div class="controls">
+      <button class="btn btn-primary" onclick="regenerate()">🔄 Regenerate</button>
+      <button class="btn btn-secondary" onclick="downloadPNG()">💾 Download PNG</button>
+      <button class="btn btn-secondary" onclick="copyToClipboard()">📋 Copy as Data URL</button>
+    </div>
+    <div class="info">
+      <strong>Instructions:</strong>
+      <ol style="margin-top: 8px; padding-left: 20px;">
+        <li>Click "Regenerate" to create a new variation</li>
+        <li>Click "Download PNG" to save as <code>og-image.png</code></li>
+        <li>Place the PNG in <code>/public/og-image.png</code></li>
+        <li>Deploy and verify at <code>https://omni-desk-six.vercel.app/og-image.png</code></li>
+      </ol>
+      <p style="margin-top: 12px;"><strong>Specs:</strong> 1200×630px, PNG, &lt; 5MB for optimal social sharing</p>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('ogCanvas');
+    const ctx = canvas.getContext('2d');
+    const W = 1200, H = 630;
+
+    function draw() {
+      // Background
+      const gradient = ctx.createLinearGradient(0, 0, W, H);
+      gradient.addColorStop(0, '#06070a');
+      gradient.addColorStop(0.5, '#090b0f');
+      gradient.addColorStop(1, '#0c1014');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle grid pattern
+      ctx.strokeStyle = 'rgba(200, 255, 94, 0.03)';
+      ctx.lineWidth = 1;
+      const gridSize = 40;
+      for (let x = 0; x <= W; x += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= H; y += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+        ctx.stroke();
+      }
+
+      // Glow effect
+      const glow = ctx.createRadialGradient(W * 0.3, H * 0.3, 0, W * 0.3, H * 0.3, 400);
+      glow.addColorStop(0, 'rgba(200, 255, 94, 0.08)');
+      glow.addColorStop(1, 'rgba(200, 255, 94, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+
+      // Logo mark
+      const centerX = W * 0.15;
+      const centerY = H * 0.5;
+      const logoSize = 120;
+      
+      // Logo background
+      ctx.fillStyle = '#c8ff5e';
+      ctx.beginPath();
+      ctx.roundRect(centerX - logoSize/2, centerY - logoSize/2, logoSize, logoSize, 24);
+      ctx.fill();
+
+      // Chart path
+      ctx.strokeStyle = '#090c06';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(centerX - 30, centerY + 20);
+      ctx.lineTo(centerX - 10, centerY - 30);
+      ctx.lineTo(centerX + 10, centerY + 10);
+      ctx.lineTo(centerX + 30, centerY - 20);
+      ctx.lineTo(centerX + 50, centerY + 25);
+      ctx.stroke();
+
+      // Title
+      ctx.fillStyle = '#eef4f8';
+      ctx.font = 'bold 64px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('OmniDesk', centerX + logoSize/2 + 40, centerY - 30);
+
+      // Subtitle
+      ctx.fillStyle = '#7f8b98';
+      ctx.font = '24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText('Unified Trading Workspace', centerX + logoSize/2 + 40, centerY + 20);
+
+      // Badge
+      ctx.fillStyle = 'rgba(200, 255, 94, 0.15)';
+      ctx.beginPath();
+      ctx.roundRect(centerX + logoSize/2 + 40, centerY + 55, 280, 40, 8);
+      ctx.fill();
+      ctx.fillStyle = '#c8ff5e';
+      ctx.font = 'bold 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText('PAPER TRADING ONLY', centerX + logoSize/2 + 180, centerY + 80);
+
+      // Feature tags
+      const tags = ['SMC Strategies', 'Pine Script Backtest', 'Market Scanner', 'AI Agents', 'Turso Sync'];
+      const tagY = centerY + 130;
+      ctx.font = '14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      tags.forEach((tag, i) => {
+        const x = centerX + logoSize/2 + 40 + i * 180;
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        ctx.beginPath();
+        ctx.roundRect(x, tagY, 160, 32, 6);
+        ctx.fill();
+        ctx.fillStyle = '#c8ff5e';
+        ctx.font = 'bold 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tag, x + 80, tagY + 16);
+      });
+
+      // Bottom accent line
+      ctx.strokeStyle = '#c8ff5e';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 10]);
+      ctx.beginPath();
+      ctx.moveTo(80, H - 60);
+      ctx.lineTo(W - 80, H - 60);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Footer text
+      ctx.fillStyle = '#59636e';
+      ctx.font = '14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('omni-desk-six.vercel.app  •  Paper Trading Simulator  •  Free & Open Source', W/2, H - 80);
+    }
+
+    function regenerate() {
+      draw();
+    }
+
+    function downloadPNG() {
+      const link = document.createElement('a');
+      link.download = 'og-image.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    }
+
+    function copyToClipboard() {
+      const dataUrl = canvas.toDataURL('image/png');
+      navigator.clipboard.writeText(dataUrl).then(() => {
+        alert('Data URL copied to clipboard!');
+      });
+    }
+
+    // Initial draw
+    draw();
+  </script>
+</body>
+</html>

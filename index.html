@@ -2,14 +2,198 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#080a0c" />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c8ff5e'/%3E%3Cpath d='M8 21l6-11 4 8 3-5 3 8' stroke='%23090c06' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
-    />
-    <meta name="description" content="OmniDesk — one paper-trading workspace for the signal board, SMC strategies, backtests, agents and market depth." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070a" />
+    <meta name="color-scheme" content="dark" />
+    
+    <!-- Primary Meta Tags -->
     <title>OmniDesk · Unified Trading Workspace</title>
+    <meta name="title" content="OmniDesk · Unified Trading Workspace" />
+    <meta name="description" content="OmniDesk — one unified paper-trading workspace for SMC strategies, signal boards, backtesting, market scanning, and local AI agents. Paper trading only." />
+    <meta name="keywords" content="paper trading, trading platform, SMC strategies, smart money concepts, backtesting, pine script, trading signals, market scanner, paper trading simulator" />
+    <meta name="author" content="OmniDesk" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://omni-desk-six.vercel.app/" />
+    
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://omni-desk-six.vercel.app/" />
+    <meta property="og:title" content="OmniDesk · Unified Trading Workspace" />
+    <meta property="og:description" content="One unified paper-trading workspace for SMC strategies, signal boards, backtesting, market scanning, and local AI agents." />
+    <meta property="og:image" content="https://omni-desk-six.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="OmniDesk - Unified Trading Workspace Dashboard" />
+    <meta property="og:site_name" content="OmniDesk" />
+    <meta property="og:locale" content="en_US" />
+    
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://omni-desk-six.vercel.app/" />
+    <meta name="twitter:title" content="OmniDesk · Unified Trading Workspace" />
+    <meta name="twitter:description" content="One unified paper-trading workspace for SMC strategies, signal boards, backtesting, market scanning, and local AI agents." />
+    <meta name="twitter:image" content="https://omni-desk-six.vercel.app/og-image.png" />
+    <meta name="twitter:image:alt" content="OmniDesk Dashboard" />
+    
+    <!-- Additional Meta Tags -->
+    <meta name="application-name" content="OmniDesk" />
+    <meta name="apple-mobile-web-app-title" content="OmniDesk" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="msapplication-TileColor" content="#05070a" />
+    <meta name="msapplication-TileImage" content="/icon-192.png" />
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
+    <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#c8ff5e" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+    
+    <!-- Market data + fonts -->
+    <link rel="preconnect" href="https://api.binance.com" crossorigin />
+    <link rel="preconnect" href="https://stream.binance.com" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="dns-prefetch" href="https://api.binance.com" />
+    <link rel="dns-prefetch" href="https://stream.binance.com" />
+    
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "OmniDesk",
+      "url": "https://omni-desk-six.vercel.app/",
+      "description": "One unified paper-trading workspace for SMC strategies, signal boards, backtesting, market scanning, and AI agents.",
+      "applicationCategory": "FinanceApplication",
+      "operatingSystem": "Web Browser",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD",
+        "availability": "https://schema.org/InStock"
+      },
+      "featureList": [
+        "Paper Trading Simulator",
+        "SMC Strategy Analysis (FVG, IFVG, OTE, CHoCH, BOS)",
+        "Pine Script Reference Library",
+        "Visual Strategy Builder",
+        "Walk-Forward Analysis",
+        "Monte Carlo Simulation",
+        "Market Scanner",
+        "Signal Board with Parser",
+        "AI Agent Console",
+        "Local-first, no exchange keys"
+      ],
+      "screenshot": "https://omni-desk-six.vercel.app/og-image.png",
+      "license": "MIT",
+      "author": {
+        "@type": "Person",
+        "name": "OmniDesk Team"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "OmniDesk"
+      },
+      "datePublished": "2024-01-01",
+      "dateModified": "2026-12-12"
+    }
+    </script>
+    
+    <!-- Breadcrumb Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://omni-desk-six.vercel.app/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Overview",
+          "item": "https://omni-desk-six.vercel.app/#/overview"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Scanner",
+          "item": "https://omni-desk-six.vercel.app/#/scanner"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Backtest Lab",
+          "item": "https://omni-desk-six.vercel.app/#/backtest-lab"
+        },
+        {
+          "@type": "ListItem",
+          "position": 5,
+          "name": "Strategy Builder",
+          "item": "https://omni-desk-six.vercel.app/#/strategy-builder"
+        }
+      ]
+    }
+    </script>
+    
+    <!-- FAQ Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Is OmniDesk free to use?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes, OmniDesk is completely free and open-source. No subscription fees, no hidden costs."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does OmniDesk place real trades?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No, OmniDesk is a paper-trading simulator only. It never connects to real exchange APIs or places real orders."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What is SMC in trading?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "SMC (Smart Money Concepts) is a trading methodology focusing on institutional order flow, market structure, liquidity, fair value gaps (FVG), order blocks, and optimal trade entries (OTE)."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I backtest my own Pine Script strategies?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "OmniDesk includes a reference backtester with walk-forward analysis and Monte Carlo simulation. The bundled Pine v6 scripts are provided as a searchable source library; they run in TradingView, not in the browser."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does OmniDesk place real trades or use my exchange keys?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. OmniDesk is paper-trading only. Orders are simulated locally, state is stored in your browser, and the app never asks for or reads an exchange API key."
+          }
+        }
+      ]
+    }
+    </script>
   </head>
   <body>
     <div id="root"></div>

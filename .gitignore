@@ -3,3 +3,16 @@ dist
 *.local
 .DS_Store
 .vercel
+
+# Local secrets — never commit
+.env
+.env.*
+!.env.example
+
+# Local SQLite / session artifacts
+auth
+auth-wal
+login
+login-wal
+*.sqlite
+*.sqlite-*
