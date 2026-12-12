@@ -136,11 +136,10 @@ export function subscribeQuotes(
   }
 }
 
-function syntheticCandles(symbol: string, limit: number, intervalMs: number): Candle[] {
+function syntheticCandles(symbol: string, limit: number, intervalMs: number, endTime = Date.now()): Candle[] {
   const meta = SYMBOLS.find((s) => s.symbol === symbol) ?? SYMBOLS[0]
   const rand = seeded(meta.seed + limit)
   let p = meta.seed * 0.94
-  const now = Date.now()
   const out: Candle[] = []
   for (let i = 0; i < limit; i++) {
     const drift = (rand() - 0.47) * 0.012
@@ -149,12 +148,42 @@ function syntheticCandles(symbol: string, limit: number, intervalMs: number): Ca
     const high = Math.max(open, close) * (1 + rand() * 0.004)
     const low = Math.min(open, close) * (1 - rand() * 0.004)
     out.push({
-      t: now - (limit - i) * intervalMs,
+      t: endTime - (limit - i) * intervalMs,
       o: open,
       h: high,
       l: low,
       c: close,
       v: rand() * 1000,
+      source: 'sim',
+    })
+    p = close
+  }
+  return out
+}
+
+/** Seeded fallback bars spanning an explicit time range. */
+function syntheticCandlesBetween(symbol: string, startTime: number, endTime: number, intervalMs: number): Candle[] {
+  const meta = SYMBOLS.find((s) => s.symbol === symbol) ?? SYMBOLS[0]
+  const count = Math.max(2, Math.ceil((endTime - startTime) / intervalMs) + 1)
+  const rand = seeded(meta.seed + Math.floor(startTime / intervalMs))
+  let p = meta.seed * 0.94
+  const out: Candle[] = []
+  for (let i = 0; i < count; i++) {
+    const t = startTime + i * intervalMs
+    if (t > endTime) break
+    const drift = (rand() - 0.47) * 0.012
+    const open = p
+    const close = Math.max(0.00001, open * (1 + drift))
+    const high = Math.max(open, close) * (1 + rand() * 0.004)
+    const low = Math.min(open, close) * (1 - rand() * 0.004)
+    out.push({
+      t,
+      o: open,
+      h: high,
+      l: low,
+      c: close,
+      v: rand() * 1000,
+      source: 'sim',
     })
     p = close
   }
@@ -184,11 +213,16 @@ const KLINE_TTL_MS: Record<string, number> = {
 }
 
 const klineCache = new Map<string, { at: number; data: Candle[] }>()
+const klineRangeCache = new Map<string, { at: number; data: Candle[] }>()
 const klineInflight = new Map<string, Promise<Candle[]>>()
 let feedDownUntil = 0
 
+const BINANCE_PAGE_LIMIT = 1000
+const MAX_RANGE_PAGES = 24
+
 export function clearKlineCache() {
   klineCache.clear()
+  klineRangeCache.clear()
   klineInflight.clear()
   feedDownUntil = 0
 }
@@ -230,6 +264,7 @@ export async function fetchKlines(
         l: Number(r[3]),
         c: Number(r[4]),
         v: Number(r[5]),
+        source: 'live' as const,
       }))
       if (!candles.length) throw new Error('empty klines')
       klineCache.set(key, { at: Date.now(), data: candles })
@@ -239,6 +274,85 @@ export async function fetchKlines(
       // seeded random walk so the desk still renders a usable chart.
       feedDownUntil = Date.now() + 60_000
       return syntheticCandles(symbol, limit, INTERVAL_MS[interval] ?? 3_600_000)
+    } finally {
+      klineInflight.delete(key)
+    }
+  })()
+
+  klineInflight.set(key, request)
+  return request
+}
+
+/**
+ * Fetch every kline between two timestamps. Binance caps a single response at
+ * 1000 bars, so long backtest ranges are paged forward until the end date is
+ * covered (or a safety cap is reached). Falls back to seeded bars when the feed
+ * is unreachable so the lab still renders.
+ */
+export async function fetchKlinesRange(
+  symbol: string,
+  interval: string,
+  startTime: number,
+  endTime: number,
+  source: DataSource = 'auto',
+): Promise<Candle[]> {
+  const step = INTERVAL_MS[interval] ?? 3_600_000
+  const start = Math.floor(startTime / step) * step
+  // Round the end down to a closed bar boundary so the cache key stays stable
+  // for the life of the current bar.
+  const end = Math.floor(Math.min(endTime, Date.now()) / step) * step
+  if (!(end > start)) return []
+
+  const key = `${symbol}:${interval}:${start}:${end}`
+  const cached = klineRangeCache.get(key)
+  if (cached && Date.now() - cached.at < 60_000) return cached.data
+
+  const inflight = klineInflight.get(key)
+  if (inflight) return inflight
+
+  if (source === 'sim' || Date.now() < feedDownUntil) {
+    return syntheticCandlesBetween(symbol, start, end, step)
+  }
+
+  const request = (async () => {
+    const out: Candle[] = []
+    let cursor = start
+    try {
+      for (let page = 0; page < MAX_RANGE_PAGES && cursor <= end; page++) {
+        const res = await fetch(
+          `${BINANCE}/api/v3/klines?symbol=${symbol}&interval=${interval}&startTime=${cursor}&endTime=${end}&limit=${BINANCE_PAGE_LIMIT}`,
+          { signal: AbortSignal.timeout(8000) },
+        )
+        if (!res.ok) throw new Error('klines range failed')
+        const rows = (await res.json()) as unknown[][]
+        if (!rows.length) break
+        for (const r of rows) {
+          out.push({
+            t: Number(r[0]),
+            o: Number(r[1]),
+            h: Number(r[2]),
+            l: Number(r[3]),
+            c: Number(r[4]),
+            v: Number(r[5]),
+            source: 'live',
+          })
+        }
+        const lastOpen = Number(rows[rows.length - 1][0])
+        if (rows.length < BINANCE_PAGE_LIMIT || lastOpen + step > end) break
+        cursor = lastOpen + step
+      }
+      if (!out.length) throw new Error('empty klines range')
+      const deduped = Array.from(new Map(out.map((c) => [c.t, c])).values()).sort((a, b) => a.t - b.t)
+      klineRangeCache.set(key, { at: Date.now(), data: deduped })
+      return deduped
+    } catch {
+      feedDownUntil = Date.now() + 60_000
+      // Preserve any pages that did arrive; otherwise use the seeded tape.
+      if (out.length >= 100) {
+        const deduped = Array.from(new Map(out.map((c) => [c.t, c])).values()).sort((a, b) => a.t - b.t)
+        return deduped
+      }
+      return syntheticCandlesBetween(symbol, start, end, step)
     } finally {
       klineInflight.delete(key)
     }

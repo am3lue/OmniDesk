@@ -18,7 +18,7 @@ self.addEventListener('install', (event) => {
     })
   )
   self.skipWaiting()
-}
+})
 
 // Activate event - clean old caches
 self.addEventListener('activate', (event) => {
@@ -32,7 +32,7 @@ self.addEventListener('activate', (event) => {
     })
   )
   self.clients.claim()
-}
+})
 
 // Fetch event - network first, fall back to cache. A cache-first document
 // strategy pins users to an old index.html whose hashed bundles no longer
@@ -67,7 +67,7 @@ self.addEventListener('push', (event) => {
   try {
     const data = event.data.json()
     
-    const options: NotificationOptions = {
+    const options = {
       body: data.message,
       icon: '/icon-192.png',
       badge: '/icon-192.png',
@@ -119,7 +119,7 @@ self.addEventListener('notificationclick', (event) => {
       }
     })
   )
-)
+})
 
 // Notification close event
 self.addEventListener('notificationclose', (event) => {
@@ -162,7 +162,7 @@ self.addEventListener('message', (event) => {
   }
 })
 
-function scheduleNotification(notification: any) {
+function scheduleNotification(notification) {
   const delay = notification.timestamp - Date.now()
   if (delay <= 0) {
     showNotification(notification)
@@ -174,7 +174,7 @@ function scheduleNotification(notification: any) {
   }, delay)
 }
 
-function showNotification(data: any) {
+function showNotification(data) {
   self.registration.showNotification(data.title, {
     body: data.message,
     icon: '/icon-192.png',

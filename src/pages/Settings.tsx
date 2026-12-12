@@ -75,7 +75,7 @@ export default function Settings() {
               >
                 <option value="auto">Auto — live public API, fall back to simulation</option>
                 <option value="live">Live — Binance public API only</option>
-                <option value="sim">Simulated — deterministic local tape</option>
+                <option value="sim">Simulated — seeded local random walk</option>
               </select>
             </div>
           </label>

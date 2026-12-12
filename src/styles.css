@@ -5531,6 +5531,28 @@ code {
   min-height: 400px;
 }
 
+.bt-warnings ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.bt-warnings li::marker {
+  color: var(--amber);
+}
+
+.bt-wf-note {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+  max-width: 78ch;
+}
+
 .wf-summary {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

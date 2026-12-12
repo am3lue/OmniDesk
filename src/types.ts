@@ -10,6 +10,8 @@ export interface Candle {
   l: number
   c: number
   v: number
+  /** Where the bar came from: live exchange data or the seeded local feed. */
+  source?: 'live' | 'sim'
 }
 
 export interface Quote {

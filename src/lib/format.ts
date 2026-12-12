@@ -1,9 +1,12 @@
 export const SYMBOLS = [
-  { symbol: 'BTCUSDT', base: 'BTC', name: 'Bitcoin', color: '#f7931a', seed: 92400 },
-  { symbol: 'ETHUSDT', base: 'ETH', name: 'Ethereum', color: '#8a9cff', seed: 3120 },
-  { symbol: 'SOLUSDT', base: 'SOL', name: 'Solana', color: '#14f195', seed: 188 },
-  { symbol: 'BNBUSDT', base: 'BNB', name: 'BNB', color: '#f3ba2f', seed: 704 },
-  { symbol: 'XRPUSDT', base: 'XRP', name: 'XRP', color: '#5b8cff', seed: 2.31 },
+  { symbol: 'BTCUSDT', base: 'BTC', name: 'Bitcoin', color: '#f7931a', seed: 48200 },
+  { symbol: 'ETHUSDT', base: 'ETH', name: 'Ethereum', color: '#8a9cff', seed: 1474 },
+  { symbol: 'SOLUSDT', base: 'SOL', name: 'Solana', color: '#14f195', seed: 58 },
+  { symbol: 'BNBUSDT', base: 'BNB', name: 'BNB', color: '#f3ba2f', seed: 453 },
+  { symbol: 'XRPUSDT', base: 'XRP', name: 'XRP', color: '#5b8cff', seed: 0.786 },
+  { symbol: 'ADAUSDT', base: 'ADA', name: 'Cardano', color: '#0033ad', seed: 0.126 },
+  { symbol: 'DOGEUSDT', base: 'DOGE', name: 'Dogecoin', color: '#c2a633', seed: 0.048 },
+  { symbol: 'AVAXUSDT', base: 'AVAX', name: 'Avalanche', color: '#e84142', seed: 5.81 },
 ]
 
 const QUOTE_SUFFIX = /(USDT|USDC|BUSD|USD|EUR|GBP|JPY|AUD|CAD|CHF)$/i

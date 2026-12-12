@@ -5,6 +5,8 @@ export interface SwingPoint {
   price: number
   type: 'high' | 'low'
   confirmed: boolean
+  /** Bar index at which the right-hand confirmation bars are complete. */
+  confirmedAt: number
   candlesLeft: number
   candlesRight: number
 }
@@ -114,6 +116,11 @@ const SWING_LOOKFORWARD = 3
 const MIN_DISPLACEMENT_BODY_RATIO = 0.65
 const MIN_FVG_SIZE_ATR_MULT = 0.15
 
+/**
+ * Find pivots. A pivot is only confirmed once `lookforward` later bars exist,
+ * so the upper bound deliberately leaves those bars unexamined. Signals that
+ * consume these swings therefore never see a pivot before it could be known.
+ */
 function findSwings(candles: Candle[], lookback = SWING_LOOKBACK, lookforward = SWING_LOOKFORWARD): SwingPoint[] {
   const swings: SwingPoint[] = []
   for (let i = lookback; i < candles.length - lookforward; i++) {
@@ -129,10 +136,10 @@ function findSwings(candles: Candle[], lookback = SWING_LOOKBACK, lookforward = 
       if (candles[i + j].l < c.l) isLow = false
     }
     if (isHigh) {
-      swings.push({ index: i, price: c.h, type: 'high', confirmed: true, candlesLeft: lookback, candlesRight: lookforward })
+      swings.push({ index: i, price: c.h, type: 'high', confirmed: true, confirmedAt: i + lookforward, candlesLeft: lookback, candlesRight: lookforward })
     }
     if (isLow) {
-      swings.push({ index: i, price: c.l, type: 'low', confirmed: true, candlesLeft: lookback, candlesRight: lookforward })
+      swings.push({ index: i, price: c.l, type: 'low', confirmed: true, confirmedAt: i + lookforward, candlesLeft: lookback, candlesRight: lookforward })
     }
   }
   return swings.sort((a, b) => a.index - b.index)
@@ -161,7 +168,9 @@ export function analyzeMarketStructure(candles: Candle[]): MarketStructure {
     return { trend: 'neutral', swings: [], lastBOS: null, lastCHOCH: null, lastMSS: null, currentLeg: null }
   }
 
-  const swings = findSwings(candles)
+  // Defensive filter: only pivots whose confirmation bars are present in this
+  // window may influence structure, zones or setups.
+  const swings = findSwings(candles).filter((s) => s.confirmedAt < candles.length)
   if (swings.length < 4) {
     return { trend: 'neutral', swings, lastBOS: null, lastCHOCH: null, lastMSS: null, currentLeg: null }
   }
@@ -206,7 +215,10 @@ export function analyzeMarketStructure(candles: Candle[]): MarketStructure {
     }
   }
 
-  if (lastCHOCH && lastCHOCH.index >= 0 && lastCHOCH.index < candles.length - 1 && detectDisplacement(candles, lastCHOCH.index, Math.min(candles.length - 1, lastCHOCH.index + 5))) {
+  // The displacement leg that validates a CHoCH is short and impulsive. A
+  // five-bar window required every one of five candles to close in the same
+  // direction, which almost never happens and left the CHOCH preset dead.
+  if (lastCHOCH && lastCHOCH.index >= 0 && lastCHOCH.index < candles.length - 1 && detectDisplacement(candles, lastCHOCH.index, Math.min(candles.length - 1, lastCHOCH.index + 3))) {
     lastMSS = lastCHOCH
   }
 
@@ -234,11 +246,12 @@ export function detectFVGs(candles: Candle[], atr: number): FVG[] {
     const upperQuad = bottom + size * 0.75
     const lowerQuad = bottom + size * 0.25
 
-    // Check bounds before calling detectDisplacement
-    const displacement = (i + 2 < candles.length) ? detectDisplacement(candles, i - 2, i + 2) : false
+    // Displacement is judged only from the three candles that create the gap.
+    // Looking at i + 1 / i + 2 would leak future bars into the confluence score.
+    const displacement = detectDisplacement(candles, i - 2, i)
 
     fvgs.push({
-      id: `fvg_${i}_${Date.now()}`,
+      id: `fvg_${i}_${candles[i].t}`,
       index: i,
       type: bullish ? 'bullish' : 'bearish',
       top,
@@ -274,21 +287,21 @@ export function updateFVGStatus(fvgs: FVG[], candles: Candle[]): FVG[] {
         if (bodyClosedBelow) {
           return { ...fvg, status: 'inverted', invertedAt: i, invertedType: 'bearish' }
         }
-        if (c.l <= fvg.mid) {
-          return { ...fvg, status: 'mitigated', mitigationIndex: i }
-        }
         if (c.l <= fvg.bottom) {
           return { ...fvg, status: 'filled', mitigationIndex: i }
+        }
+        if (c.l <= fvg.mid) {
+          return { ...fvg, status: 'mitigated', mitigationIndex: i }
         }
       } else {
         if (bodyClosedAbove) {
           return { ...fvg, status: 'inverted', invertedAt: i, invertedType: 'bullish' }
         }
-        if (c.h >= fvg.mid) {
-          return { ...fvg, status: 'mitigated', mitigationIndex: i }
-        }
         if (c.h >= fvg.top) {
           return { ...fvg, status: 'filled', mitigationIndex: i }
+        }
+        if (c.h >= fvg.mid) {
+          return { ...fvg, status: 'mitigated', mitigationIndex: i }
         }
       }
     }
@@ -312,39 +325,25 @@ export function calculateOTEs(structure: MarketStructure, candles: Candle[]): OT
   const range = swingHigh - swingLow
 
   const equilibrium = swingLow + range * 0.5
-  const oteTop = swingLow + range * 0.62
-  const oteMid = swingLow + range * 0.705
-  const oteBottom = swingLow + range * 0.79
+  // OTE is the 62–79% retracement of the leg: measured down from a bullish
+  // high, or up from a bearish low. `oteTop` is always the higher price.
+  const oteTop = direction === 'up' ? swingHigh - range * 0.62 : swingLow + range * 0.79
+  const oteMid = direction === 'up' ? swingHigh - range * 0.705 : swingLow + range * 0.705
+  const oteBottom = direction === 'up' ? swingHigh - range * 0.79 : swingLow + range * 0.62
 
-  if (direction === 'up') {
-    otes.push({
-      id: `ote_${extreme.index}`,
-      direction: 'long',
-      swingLow,
-      swingHigh,
-      equilibrium,
-      oteTop,
-      oteMid,
-      oteBottom,
-      originIndex: start.index,
-      extremeIndex: extreme.index,
-      active: true
-    })
-  } else {
-    otes.push({
-      id: `ote_${extreme.index}`,
-      direction: 'short',
-      swingLow,
-      swingHigh,
-      equilibrium,
-      oteTop: swingHigh - range * 0.62,
-      oteMid: swingHigh - range * 0.705,
-      oteBottom: swingHigh - range * 0.79,
-      originIndex: start.index,
-      extremeIndex: extreme.index,
-      active: true
-    })
-  }
+  otes.push({
+    id: `ote_${extreme.index}`,
+    direction: direction === 'up' ? 'long' : 'short',
+    swingLow,
+    swingHigh,
+    equilibrium,
+    oteTop,
+    oteMid,
+    oteBottom,
+    originIndex: start.index,
+    extremeIndex: extreme.index,
+    active: true
+  })
   return otes
 }
 
@@ -522,9 +521,9 @@ export function generateSetups(analysis: MarketAnalysis): Setup[] {
 
   for (const ote of oteZones) {
     if (!ote.active) continue
-    const inOTE = ote.direction === 'long'
-      ? price <= ote.oteTop && price >= ote.oteBottom
-      : price >= ote.oteTop && price <= ote.oteBottom
+    // oteTop is always the numerically higher bound (swingHigh - 62% for
+    // shorts), so both directions test the same interval.
+    const inOTE = price <= ote.oteTop && price >= ote.oteBottom
     if (!inOTE) continue
 
     const dir = ote.direction
@@ -534,7 +533,10 @@ export function generateSetups(analysis: MarketAnalysis): Setup[] {
     const tp2 = dir === 'long' ? ote.swingHigh * 1.02 : ote.swingLow * 0.98
     const risk = Math.abs(entry - sl)
     const reward = Math.abs(tp1 - entry)
-    if (risk > 0 && reward / risk >= 2) {
+    // A 62–79% retracement entry with a stop beyond the origin naturally
+    // produces ~1.8R to the prior extreme. Requiring 2R silently disables the
+    // whole preset, so use the same 1.5R gate as the other setup families.
+    if (risk > 0 && reward / risk >= 1.5) {
       setups.push({
         id: `setup_${ote.id}`,
         type: 'OTE_ENTRY',

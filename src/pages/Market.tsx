@@ -202,7 +202,7 @@ export default function Market() {
       <PageHead
         eyebrow="Market depth"
         title="The order book, read-only."
-        description="The OpenScalp project relays QUIK order books over SignalR. In the browser we use Binance's public depth and trade streams when available, and a deterministic simulated ladder when the stream is blocked."
+        description="The OpenScalp project relays QUIK order books over SignalR. In the browser we use Binance's public depth and trade streams when available, and a simulated ladder when the stream is blocked."
         actions={
           <>
             <span className={`feed-chip ${book.source === 'live' ? 'live' : 'sim'}`}>
@@ -371,7 +371,7 @@ export default function Market() {
           </div>
           <p className="panel-copy small">
             Binance public streams can be geo-blocked or rate-limited. The ladder falls back to a
-            deterministic simulation anchored to the live mark so the view stays usable offline.
+            simulated data anchored to the live mark so the view stays usable offline.
           </p>
           <div className="panel-foot"><span>OpenScalp abstraction: read-only</span><span className="muted">{fmtUsd(mark * 0.001)} demo notional</span></div>
         </div>

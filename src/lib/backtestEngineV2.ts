@@ -1,6 +1,6 @@
 import type { Candle, BacktestTrade, BacktestSummary } from '../types'
 import { analyzeSymbol, type Setup, type MarketAnalysis } from './smc'
-import { fetchKlines } from './priceFeed'
+import { fetchKlinesRange } from './priceFeed'
 import { BLOCK_LIBRARY, type StrategyGraph, type BlockConnection, validateGraph } from './strategyBuilder'
 
 export interface BacktestConfig {
@@ -14,10 +14,32 @@ export interface BacktestConfig {
   slippageBps: number
   leverage: number
   maxPositionPct: number
-  strategy: 'SMC_AUTO' | 'FVG_TREND' | 'OTE_PULLBACK' | 'CHOCH_REVERSAL' | 'PINE' | 'STRATEGY_BUILDER'
+  strategy: StrategyId
   pineScript?: string
   pineScriptName?: string
   strategyGraph?: StrategyGraph
+}
+
+export type StrategyId = 'SMC_AUTO' | 'FVG_TREND' | 'OTE_PULLBACK' | 'CHOCH_REVERSAL' | 'PINE' | 'STRATEGY_BUILDER'
+export type SmcStrategy = Extract<StrategyId, 'SMC_AUTO' | 'FVG_TREND' | 'OTE_PULLBACK' | 'CHOCH_REVERSAL'>
+
+export const SMC_STRATEGIES: SmcStrategy[] = ['SMC_AUTO', 'FVG_TREND', 'OTE_PULLBACK', 'CHOCH_REVERSAL']
+
+/**
+ * Each preset is a real filter over the setups produced by the SMC engine,
+ * not a cosmetic label. SMC_AUTO keeps the full confluence board.
+ */
+export function setupMatchesStrategy(strategy: StrategyId, setupType: Setup['type']): boolean {
+  switch (strategy) {
+    case 'FVG_TREND':
+      return setupType === 'FVG_ENTRY'
+    case 'OTE_PULLBACK':
+      return setupType === 'OTE_ENTRY'
+    case 'CHOCH_REVERSAL':
+      return setupType === 'CHOCH_REVERSAL' || setupType === 'MSS_SHIFT'
+    default:
+      return true
+  }
 }
 
 export interface BacktestResult {
@@ -28,6 +50,9 @@ export interface BacktestResult {
   monthlyReturns: Record<string, number>
   drawdownCurve: [number, number][]
   analysis: MarketAnalysis[]
+  /** Honest notes about the data actually tested (source, gaps, thin samples). */
+  warnings: string[]
+  dataSource?: 'live' | 'sim'
 }
 
 export interface WalkForwardWindow {
@@ -35,6 +60,11 @@ export interface WalkForwardWindow {
   trainEnd: number
   testStart: number
   testEnd: number
+  /** Strategy chosen on the train window and applied to the untouched test window. */
+  selectedStrategy: StrategyId
+  /** In-sample result used for selection. */
+  trainResult: BacktestResult
+  /** Out-of-sample result; the numbers shown in the table. */
   result: BacktestResult
 }
 
@@ -47,6 +77,8 @@ export interface Signal {
   tp?: number
   reason: string
   strength: number
+  /** SMC setup family, used to filter presets without recomputing structure. */
+  setupType?: Setup['type']
 }
 
 // Pine Script Parser and Executor
@@ -500,7 +532,7 @@ function calculatePositionSize(
   return Math.min(qty, maxNotional / entry)
 }
 
-function generateSignals(config: BacktestConfig, candles: Candle[]): Signal[] {
+export function generateSignals(config: BacktestConfig, candles: Candle[]): Signal[] {
   if (config.strategy === 'PINE' && config.pineScript) {
     return new PineScriptExecutor(config.pineScript).execute(candles)
   }
@@ -516,6 +548,7 @@ function generateSignals(config: BacktestConfig, candles: Candle[]): Signal[] {
     const lookback = candles.slice(Math.max(0, i - 500), i + 1)
     const analysis = analyzeSymbol(config.symbol, config.timeframe, lookback, candles[i].c)
     for (const setup of analysis.setups) {
+      if (!setupMatchesStrategy(config.strategy, setup.type)) continue
       if (setup.confidence >= 0.65 && setup.riskReward >= 1.5) {
         signals.push({
           action: setup.direction === 'long' ? 'buy' : 'sell',
@@ -525,6 +558,7 @@ function generateSignals(config: BacktestConfig, candles: Candle[]): Signal[] {
           tp: setup.targets[0],
           reason: `${setup.type}: ${setup.confluence.join(', ')}`,
           strength: setup.confidence,
+          setupType: setup.type,
         })
       }
     }
@@ -563,6 +597,28 @@ export function simulateBacktest(
   let currentMonth = new Date(candles[0].t).getMonth()
 
   const allSignals = providedSignals ?? generateSignals(config, candles)
+
+  const warnings: string[] = []
+  const firstCandle = candles[0]
+  const lastCandle = candles[candles.length - 1]
+  const barMs = candles.length > 1 ? candles[1].t - candles[0].t : 0
+  const dataSource = firstCandle.source
+  if (dataSource === 'sim') {
+    warnings.push('Live Binance data was unavailable, so this run uses the seeded simulated tape. Treat the numbers as a UI demo, not market evidence.')
+  }
+  if (barMs > 0 && firstCandle.t > config.startDate + barMs) {
+    warnings.push(
+      `Candles begin on ${new Date(firstCandle.t).toISOString().slice(0, 10)}, after the requested start (${new Date(config.startDate).toISOString().slice(0, 10)}).`,
+    )
+  }
+  if (barMs > 0 && config.endDate <= Date.now() && lastCandle.t < config.endDate - barMs * 2) {
+    warnings.push(
+      `Candles end on ${new Date(lastCandle.t).toISOString().slice(0, 10)}, before the requested end (${new Date(config.endDate).toISOString().slice(0, 10)}).`,
+    )
+  }
+  if (!allSignals.length) {
+    warnings.push(`No ${config.strategy} setups met the entry rules in this range, so there are no trades to report.`)
+  }
 
   // Tie every signal to the bar that produced it. A signal on the final bar
   // has no next open and is discarded rather than matched to a past bar.
@@ -707,7 +763,6 @@ export function simulateBacktest(
 
   // Close any open position at the final close.
   if (position) {
-    const lastCandle = candles[candles.length - 1]
     closePosition(lastCandle.c, candles.length - 1, lastCandle.t, 'eod')
     // Replace the mark-to-market point with the realized equity after the
     // exit fee so the curve ends exactly at finalEquity.
@@ -762,47 +817,131 @@ export function simulateBacktest(
     monthlyReturns,
     drawdownCurve,
     analysis: [],
+    warnings,
+    dataSource,
   }
 }
 
 export async function runBacktest(config: BacktestConfig): Promise<BacktestResult> {
-  const candles = await fetchKlines(config.symbol, config.timeframe, 2000, 'auto')
+  // Page through the exchange history instead of silently truncating to the
+  // last 2000 bars. `simulateBacktest` reports any remaining gap as a warning.
+  const candles = await fetchKlinesRange(
+    config.symbol,
+    config.timeframe,
+    config.startDate,
+    config.endDate,
+    'auto',
+  )
   const filtered = candles.filter(c => c.t >= config.startDate && c.t <= config.endDate)
+  if (filtered.length < 100) {
+    throw new Error(
+      `Only ${filtered.length} candles are available in the selected range. ` +
+      `Choose a longer range, a higher timeframe, or an earlier end date.`,
+    )
+  }
   return simulateBacktest(config, filtered)
 }
 
+/**
+ * Rolling out-of-sample analysis. Each window trains on the earlier segment by
+ * selecting the best SMC preset, then reports the chosen preset on the later,
+ * untouched test segment. Non-SMC strategies (Pine / Builder) are echoed
+ * through both segments because they have no parameter grid to select from.
+ */
 export async function runWalkForward(
   config: BacktestConfig,
   windowMonths = 6,
   stepMonths = 3
 ): Promise<WalkForwardWindow[]> {
-  const candles = await fetchKlines(config.symbol, config.timeframe, 2000, 'auto')
-  const start = candles[0].t
-  const end = candles[candles.length - 1].t
-  const windowMs = windowMonths * 30 * 24 * 60 * 60 * 1000
-  const stepMs = stepMonths * 30 * 24 * 60 * 60 * 1000
+  const candles = await fetchKlinesRange(
+    config.symbol,
+    config.timeframe,
+    config.startDate,
+    config.endDate,
+    'auto',
+  )
+  if (candles.length < 200) {
+    throw new Error('Walk-forward needs at least 200 candles. Choose a longer date range or a lower timeframe.')
+  }
 
+  const barMs = candles.length > 1 ? candles[1].t - candles[0].t : 0
+  if (barMs <= 0) throw new Error('Walk-forward could not determine the candle interval.')
+
+  const monthMs = 30 * 24 * 60 * 60 * 1000
+  let trainBars = Math.round((windowMonths * monthMs) / barMs)
+  let testBars = Math.round((stepMonths * monthMs) / barMs)
+
+  // Short desktop ranges (the default is 90 days) cannot fit a literal 6M/3M
+  // split. Shrink both segments proportionally rather than returning zero
+  // windows, and show the real dates in the table.
+  if (trainBars + testBars > candles.length) {
+    trainBars = Math.floor(candles.length * 0.5)
+    testBars = Math.floor(candles.length * 0.2)
+  }
+  if (trainBars < 100 || testBars < 50) {
+    throw new Error('Walk-forward windows are too small. Extend the date range or use a shorter timeframe.')
+  }
+  trainBars = Math.min(trainBars, candles.length - testBars)
+
+  const isSmc = (SMC_STRATEGIES as StrategyId[]).includes(config.strategy)
+  const candidates: StrategyId[] = isSmc ? SMC_STRATEGIES : [config.strategy]
   const windows: WalkForwardWindow[] = []
-  let trainStart = start
-  let trainEnd = trainStart + windowMs
 
-  while (trainEnd + stepMs < end) {
-    const testStart = trainEnd
-    const testEnd = Math.min(testStart + stepMs, end)
+  for (let offset = 0; offset + trainBars + testBars <= candles.length; offset += testBars) {
+    const trainCandles = candles.slice(offset, offset + trainBars)
+    const testCandles = candles.slice(offset + trainBars, offset + trainBars + testBars)
+    const trainStart = trainCandles[0].t
+    const trainEnd = trainCandles[trainCandles.length - 1].t
+    const testStart = testCandles[0].t
+    const testEnd = testCandles[testCandles.length - 1].t
 
-    const windowConfig = { ...config, startDate: trainStart, endDate: testEnd }
-    const result = await runBacktest(windowConfig)
+    // Compute the SMC board once per train window, then filter it per preset.
+    const pooledTrainSignals = isSmc
+      ? generateSignals({ ...config, strategy: 'SMC_AUTO' }, trainCandles)
+      : undefined
+
+    let best: { strategy: StrategyId; result: BacktestResult } | null = null
+    for (const strategy of candidates) {
+      const trainConfig = { ...config, strategy, startDate: trainStart, endDate: trainEnd }
+      const signals = pooledTrainSignals?.filter(
+        (s) => !s.setupType || setupMatchesStrategy(strategy, s.setupType),
+      )
+      const trainResult = simulateBacktest(trainConfig, trainCandles, signals)
+
+      // Require a non-trivial sample before trusting a train winner.
+      const score = (r: BacktestResult) => (r.summary.trades >= 3 ? 1 : 0)
+      if (
+        !best ||
+        score(trainResult) > score(best.result) ||
+        (score(trainResult) === score(best.result) &&
+          (trainResult.summary.retPct > best.result.summary.retPct ||
+            (trainResult.summary.retPct === best.result.summary.retPct &&
+              trainResult.summary.expectancyR > best.result.summary.expectancyR)))
+      ) {
+        best = { strategy, result: trainResult }
+      }
+    }
+
+    if (!best) continue
+    const testConfig = { ...config, strategy: best.strategy, startDate: testStart, endDate: testEnd }
+    const result = simulateBacktest(testConfig, testCandles)
 
     windows.push({
       trainStart,
       trainEnd,
       testStart,
       testEnd,
-      result
+      selectedStrategy: best.strategy,
+      trainResult: best.result,
+      result,
     })
 
-    trainStart += stepMs
-    trainEnd += stepMs
+    // Safety cap: an unusual timestamp stream should not create endless work.
+    if (windows.length >= 40) break
+  }
+
+  if (!windows.length) {
+    throw new Error('Not enough history to build a train/test window. Extend the date range.')
   }
 
   return windows
@@ -816,15 +955,27 @@ export function monteCarloSimulation(
   const pnls = trades.map(t => t.pnl)
   const curves: number[][] = []
   let ruinCount = 0
+  const ruinLevel = initialEquity * 0.1
 
   for (let r = 0; r < runs; r++) {
     let equity = initialEquity
     const curve = [equity]
-    const shuffled = [...pnls].sort(() => Math.random() - 0.5)
+    // Unbiased Fisher-Yates shuffle; sort(() => Math.random() - 0.5) biases
+    // the ordering and therefore the tail statistics.
+    const shuffled = [...pnls]
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+    }
+    // Ruin is a property of a path, not of each bar below the threshold.
+    let ruined = false
     for (const pnl of shuffled) {
       equity += pnl
       curve.push(equity)
-      if (equity <= initialEquity * 0.1) ruinCount++
+      if (!ruined && equity <= ruinLevel) {
+        ruined = true
+        ruinCount++
+      }
     }
     curves.push(curve)
   }
@@ -846,6 +997,6 @@ export function monteCarloSimulation(
     percentile5,
     percentile50,
     percentile95,
-    ruinProbability: ruinCount / runs
+    ruinProbability: runs > 0 ? ruinCount / runs : 0
   }
 }

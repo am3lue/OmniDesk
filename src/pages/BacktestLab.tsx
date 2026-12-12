@@ -94,6 +94,8 @@ export default function BacktestLab() {
       
       const res = await runBacktest(finalConfig)
       setResult(res)
+      setWalkForward(null)
+      setMonteCarlo(null)
       toast('success', 'Backtest complete', `${res.summary.trades} trades · ${res.summary.retPct.toFixed(2)}% return · PF ${res.summary.pf.toFixed(2)}`)
     } catch (e: any) {
       toast('error', 'Backtest failed', e.message)
@@ -241,11 +243,27 @@ export default function BacktestLab() {
               <div className="stat"><span>Worst Trade</span><strong className="down">{result.summary.worstR.toFixed(2)}R</strong></div>
             </div>
             <div className="hero-actions">
-              <button className="btn ghost" onClick={runWF} disabled={wfRunning}><Brain size={14} /> {wfRunning ? 'Running…' : 'Walk-Forward (6M/3M)'}</button>
+              <button className="btn ghost" onClick={runWF} disabled={wfRunning}><Brain size={14} /> {wfRunning ? 'Running…' : 'Walk-Forward'}</button>
               <button className="btn ghost" onClick={runMC} disabled={mcRunning || !result}><BarChart2 size={14} /> {mcRunning ? 'Running…' : 'Monte Carlo (500)'}</button>
               <button className="btn ghost" onClick={saveResult}><Save size={14} /> Save Result</button>
             </div>
           </section>
+
+          {result.warnings?.length > 0 && (
+            <section className="panel bt-warnings" role="status">
+              <div className="panel-head">
+                <div>
+                  <span className="eyebrow">Run Notes · {result.dataSource === 'sim' ? 'Simulated feed' : result.dataSource === 'live' ? 'Binance klines' : 'Unknown feed'}</span>
+                  <h3>What this test actually used</h3>
+                </div>
+              </div>
+              <ul>
+                {result.warnings.map((warning, i) => (
+                  <li key={i}>{warning}</li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <div className="tabs">
             <button className={activeTab === 'results' ? 'active' : ''} onClick={() => setActiveTab('results')}>Equity & Drawdown</button>
@@ -271,16 +289,28 @@ export default function BacktestLab() {
 
           {activeTab === 'walkforward' && walkForward && (
             <section className="panel">
-              <div className="panel-head"><div><span className="eyebrow">Walk-Forward Analysis</span><h3>6-month train / 3-month test windows</h3></div></div>
+              <div className="panel-head">
+                <div>
+                  <span className="eyebrow">Walk-Forward Analysis</span>
+                  <h3>Strategy selected on train · results reported on unseen test</h3>
+                </div>
+              </div>
+              <p className="bt-wf-note">
+                {result.config.strategy === 'PINE' || result.config.strategy === 'STRATEGY_BUILDER'
+                  ? 'This preset has no parameter grid to tune, so both segments use the same rules. Test columns are still out-of-sample.'
+                  : 'Each window ranks the four SMC presets on the train segment, then applies the winner to the following test segment. Train Return is in-sample and is shown for reference only; every Test column is out-of-sample.'}
+              </p>
               <div className="table-wrap">
                 <table className="data-table">
-                  <thead><tr><th>Window</th><th>Train Period</th><th>Test Period</th><th>Trades</th><th>Return</th><th>PF</th><th>Max DD</th><th>Expectancy</th></tr></thead>
+                  <thead><tr><th>Window</th><th>Train Period</th><th>Test Period</th><th>Selected</th><th>Train Ret</th><th>Test Trades</th><th>Test Return</th><th>PF</th><th>Max DD</th><th>Expectancy</th></tr></thead>
                   <tbody>
                     {walkForward.map((w, i) => (
                       <tr key={i}>
                         <td>#{i + 1}</td>
                         <td>{fmtDateTime(w.trainStart)} → {fmtDateTime(w.trainEnd)}</td>
                         <td>{fmtDateTime(w.testStart)} → {fmtDateTime(w.testEnd)}</td>
+                        <td><span className="badge badge-accent">{w.selectedStrategy}</span></td>
+                        <td className="muted">{fmtPct(w.trainResult.summary.retPct)}</td>
                         <td>{w.result.summary.trades}</td>
                         <td className={w.result.summary.retPct >= 0 ? 'up' : 'down'}>{fmtPct(w.result.summary.retPct)}</td>
                         <td>{w.result.summary.pf.toFixed(2)}</td>

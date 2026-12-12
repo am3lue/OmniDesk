@@ -39,11 +39,11 @@ Requirements: Node 20+ (developed on Node 22/26) and a modern browser.
 ## Pages
 
 - **Overview** — live public tickers, aggregate paper equity, open signals, backtest highlight, system status.
-- **Signal board** — 18 curated demo signals across crypto, forex, indices and non-trading categories; filters, stats, copy, and a paste-to-parse modal that runs the same regex parser as `trading/src/trading.js`.
+- **Signal board** — 18 curated demo messages: 15 trading signals plus 3 non-trading items (news, cinema, action-required). Includes filters, stats, copy, and a paste-to-parse modal that runs the same regex parser as `trading/src/trading.js`.
 - **Strategies** — all 8 Pine v6 files, lazily loaded per selection, with copy and download.
 - **Backtests** — six real MySure datasets (BTC/ETH × 1h/4h/30m) generated from the Julia engine: candle chart with entry/exit markers, equity curve, trade ledger and an honest diagnosis card.
 - **Paper desk** — create unlimited accounts, each with its own balance, leverage, margin mode, fee/slippage model and risk limits. Market/limit orders, TP/SL, liquidation, fills and an equity curve are simulated locally.
-- **Market depth** — Binance public depth/trade streams when reachable, with a deterministic simulated ladder and tape as fallback. Includes the OpenScalp QUIK bridge status/config.
+- **Market depth** — Binance public depth/trade streams when reachable, with a simulated local ladder and tape as fallback. Includes the OpenScalp QUIK bridge status/config.
 - **AI agents** — 9 OmniPilot agent descriptors, the analysis pipeline, hard risk limits, and a local rule-based console (`analyze BTC`, `risk`, `backtest`, `scan`, `mode`).
 - **Settings** — data source, refresh interval, defaults, backup export/import, reset, provenance and security notes.
 - **Scanner** — real-time SMC analysis across 20 symbols × 3 timeframes (FVG, IFVG, OTE, CHoCH, BOS, Premium/Discount)
@@ -92,7 +92,7 @@ The frontend needs no environment variables. The optional API in `api_backup/` i
 - **Pine sources** are copied verbatim from `scripts/trading/`. BlueAlgo and PhenLabs are third-party reference indicators; MySure SMC is the strategy ported to Julia.
 - **Signals** are a curated demo board. `trading/data/notifications.db` was inspected but contained 84 rows without genuine trading signals, so it is not used as signal data.
 - **Agents/risk limits** mirror the descriptors and `.env` values of `BNB-OmniPilot` (max order $1,000, 5% drawdown, 20 trades/day, 1% slippage, SIMULATION). The chat is a local rule engine, not the Python orchestrator.
-- **Market data** comes from Binance's public REST/WebSocket endpoints. If those are geo-blocked or rate-limited, the app labels the feed as simulated and uses a deterministic local tape.
+- **Market data** comes from Binance's public REST/WebSocket endpoints. If those are geo-blocked or rate-limited, the app labels the feed as simulated and uses a seeded local tape. Simulated prices are plausible-looking placeholders, not market data.
 
 ## Security
 
